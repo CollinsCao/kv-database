@@ -1,0 +1,41 @@
+# CS6650 Assignment 4 — Replicated key-value databases
+
+Before implementing, read [development](docs/development.md), then the relevant
+part of [agreements and work plan](docs/agreements.md), and the
+[component test instructions](docs/testing.md#component-agent-checklist).
+Coding agents should read these docs before changing code. All detailed
+instructions live in `docs/`.
+
+This is an Assignment 4 scaffold: five-node Leader–Follower and Leaderless local
+clusters can start, but their KV routes deliberately return **501** until implemented.
+Health checks and a passing scaffold build do not establish database correctness.
+
+## Work split
+
+| Part | Name | Deliverables |
+| --- | --- | --- |
+| Environment, testing and analysis | Chen-Yen Wu | Docker/AWS/Terraform, whole-system tests, experiment execution, graphs, result analysis and evidence handoff |
+| Leader–Follower | TBD | Database implementation, three N/R/W cases and component unit tests |
+| Leaderless and report | TBD | Database implementation, component unit tests and final PDF assembly from supplied results/graphs |
+| Load client | TBD | Adapt Assignment 2 Java client, workload generation, raw metrics/stale-read instrumentation and component unit tests |
+
+All four members explain their own contribution in the required walkthrough video.
+
+
+## Project map
+
+| Location | Purpose |
+| --- | --- |
+| `shared/` | Shared Java protocol types and validation |
+| `services/leader-follower/` | Leader–Follower implementation |
+| `services/leaderless/` | Leaderless implementation |
+| `clients/load-test/` | Java read/write workload and instrumentation |
+| `tests/unit/<component>/` | Component unit tests, compiled by each component’s Maven module |
+| `tests/consistency/` | Whole-system Java consistency tests |
+| `contracts/` | HTTP API, protocol examples, per-attempt CSV header |
+| `experiments/matrix.csv` | The 16 required configuration/workload combinations |
+| `infra/terraform/` | Assignment 4 AWS environment, opt-in compute |
+| `docs/` | [Development](docs/development.md), [agreements](docs/agreements.md), [testing](docs/testing.md), [AWS](docs/deployment.md) |
+
+Local quick start is in [development](docs/development.md#local-clusters).
+No AWS resources have been created by this setup.

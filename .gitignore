@@ -1,0 +1,12 @@
+**/target/
+.env
+.venv/
+__pycache__/
+.DS_Store
+infra/terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+!*.tfvars.example
+crash.log

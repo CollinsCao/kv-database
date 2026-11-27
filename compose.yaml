@@ -1,0 +1,202 @@
+name: cs6650-assignment4
+services:
+  lf1:
+    profiles: [leader-follower]
+    image: cs6650-a4-leader-follower:local
+    build:
+      context: .
+      dockerfile: services/leader-follower/Dockerfile
+    environment:
+      NODE_ID: n1
+      NODE_COUNT: "5"
+      ROLE: leader
+      LEADER_URL: http://lf1:8080
+      FOLLOWER_URLS: http://lf2:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      PEER_URLS: http://lf2:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      WRITE_QUORUM_SIZE: ${WRITE_QUORUM_SIZE:-5}
+      READ_QUORUM_SIZE: ${READ_QUORUM_SIZE:-1}
+      WRITE_DELAY_MS: ${WRITE_DELAY_MS:-200}
+      READ_DELAY_MS: ${READ_DELAY_MS:-50}
+    ports: ["127.0.0.1:8081:8080"]
+    mem_limit: 256m
+    stop_grace_period: 35s
+  lf2:
+    profiles: [leader-follower]
+    image: cs6650-a4-leader-follower:local
+    build:
+      context: .
+      dockerfile: services/leader-follower/Dockerfile
+    environment:
+      NODE_ID: n2
+      NODE_COUNT: "5"
+      ROLE: follower
+      LEADER_URL: http://lf1:8080
+      FOLLOWER_URLS: http://lf2:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      PEER_URLS: http://lf1:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      WRITE_QUORUM_SIZE: ${WRITE_QUORUM_SIZE:-5}
+      READ_QUORUM_SIZE: ${READ_QUORUM_SIZE:-1}
+      WRITE_DELAY_MS: ${WRITE_DELAY_MS:-200}
+      READ_DELAY_MS: ${READ_DELAY_MS:-50}
+    ports: ["127.0.0.1:8082:8080"]
+    mem_limit: 256m
+    stop_grace_period: 35s
+  lf3:
+    profiles: [leader-follower]
+    image: cs6650-a4-leader-follower:local
+    build:
+      context: .
+      dockerfile: services/leader-follower/Dockerfile
+    environment:
+      NODE_ID: n3
+      NODE_COUNT: "5"
+      ROLE: follower
+      LEADER_URL: http://lf1:8080
+      FOLLOWER_URLS: http://lf2:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      PEER_URLS: http://lf1:8080,http://lf2:8080,http://lf4:8080,http://lf5:8080
+      WRITE_QUORUM_SIZE: ${WRITE_QUORUM_SIZE:-5}
+      READ_QUORUM_SIZE: ${READ_QUORUM_SIZE:-1}
+      WRITE_DELAY_MS: ${WRITE_DELAY_MS:-200}
+      READ_DELAY_MS: ${READ_DELAY_MS:-50}
+    ports: ["127.0.0.1:8083:8080"]
+    mem_limit: 256m
+    stop_grace_period: 35s
+  lf4:
+    profiles: [leader-follower]
+    image: cs6650-a4-leader-follower:local
+    build:
+      context: .
+      dockerfile: services/leader-follower/Dockerfile
+    environment:
+      NODE_ID: n4
+      NODE_COUNT: "5"
+      ROLE: follower
+      LEADER_URL: http://lf1:8080
+      FOLLOWER_URLS: http://lf2:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      PEER_URLS: http://lf1:8080,http://lf2:8080,http://lf3:8080,http://lf5:8080
+      WRITE_QUORUM_SIZE: ${WRITE_QUORUM_SIZE:-5}
+      READ_QUORUM_SIZE: ${READ_QUORUM_SIZE:-1}
+      WRITE_DELAY_MS: ${WRITE_DELAY_MS:-200}
+      READ_DELAY_MS: ${READ_DELAY_MS:-50}
+    ports: ["127.0.0.1:8084:8080"]
+    mem_limit: 256m
+    stop_grace_period: 35s
+  lf5:
+    profiles: [leader-follower]
+    image: cs6650-a4-leader-follower:local
+    build:
+      context: .
+      dockerfile: services/leader-follower/Dockerfile
+    environment:
+      NODE_ID: n5
+      NODE_COUNT: "5"
+      ROLE: follower
+      LEADER_URL: http://lf1:8080
+      FOLLOWER_URLS: http://lf2:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      PEER_URLS: http://lf1:8080,http://lf2:8080,http://lf3:8080,http://lf4:8080
+      WRITE_QUORUM_SIZE: ${WRITE_QUORUM_SIZE:-5}
+      READ_QUORUM_SIZE: ${READ_QUORUM_SIZE:-1}
+      WRITE_DELAY_MS: ${WRITE_DELAY_MS:-200}
+      READ_DELAY_MS: ${READ_DELAY_MS:-50}
+    ports: ["127.0.0.1:8085:8080"]
+    mem_limit: 256m
+    stop_grace_period: 35s
+  ll1:
+    profiles: [leaderless]
+    image: cs6650-a4-leaderless:local
+    build:
+      context: .
+      dockerfile: services/leaderless/Dockerfile
+    environment:
+      NODE_ID: n1
+      NODE_COUNT: "5"
+      ROLE: coordinator
+      LEADER_URL: http://lf1:8080
+      FOLLOWER_URLS: http://lf2:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      PEER_URLS: http://ll2:8080,http://ll3:8080,http://ll4:8080,http://ll5:8080
+      WRITE_QUORUM_SIZE: "5"
+      READ_QUORUM_SIZE: "1"
+      WRITE_DELAY_MS: ${WRITE_DELAY_MS:-200}
+      READ_DELAY_MS: ${READ_DELAY_MS:-50}
+    ports: ["127.0.0.1:8091:8080"]
+    mem_limit: 256m
+    stop_grace_period: 35s
+  ll2:
+    profiles: [leaderless]
+    image: cs6650-a4-leaderless:local
+    build:
+      context: .
+      dockerfile: services/leaderless/Dockerfile
+    environment:
+      NODE_ID: n2
+      NODE_COUNT: "5"
+      ROLE: coordinator
+      LEADER_URL: http://lf1:8080
+      FOLLOWER_URLS: http://lf2:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      PEER_URLS: http://ll1:8080,http://ll3:8080,http://ll4:8080,http://ll5:8080
+      WRITE_QUORUM_SIZE: "5"
+      READ_QUORUM_SIZE: "1"
+      WRITE_DELAY_MS: ${WRITE_DELAY_MS:-200}
+      READ_DELAY_MS: ${READ_DELAY_MS:-50}
+    ports: ["127.0.0.1:8092:8080"]
+    mem_limit: 256m
+    stop_grace_period: 35s
+  ll3:
+    profiles: [leaderless]
+    image: cs6650-a4-leaderless:local
+    build:
+      context: .
+      dockerfile: services/leaderless/Dockerfile
+    environment:
+      NODE_ID: n3
+      NODE_COUNT: "5"
+      ROLE: coordinator
+      LEADER_URL: http://lf1:8080
+      FOLLOWER_URLS: http://lf2:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      PEER_URLS: http://ll1:8080,http://ll2:8080,http://ll4:8080,http://ll5:8080
+      WRITE_QUORUM_SIZE: "5"
+      READ_QUORUM_SIZE: "1"
+      WRITE_DELAY_MS: ${WRITE_DELAY_MS:-200}
+      READ_DELAY_MS: ${READ_DELAY_MS:-50}
+    ports: ["127.0.0.1:8093:8080"]
+    mem_limit: 256m
+    stop_grace_period: 35s
+  ll4:
+    profiles: [leaderless]
+    image: cs6650-a4-leaderless:local
+    build:
+      context: .
+      dockerfile: services/leaderless/Dockerfile
+    environment:
+      NODE_ID: n4
+      NODE_COUNT: "5"
+      ROLE: coordinator
+      LEADER_URL: http://lf1:8080
+      FOLLOWER_URLS: http://lf2:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      PEER_URLS: http://ll1:8080,http://ll2:8080,http://ll3:8080,http://ll5:8080
+      WRITE_QUORUM_SIZE: "5"
+      READ_QUORUM_SIZE: "1"
+      WRITE_DELAY_MS: ${WRITE_DELAY_MS:-200}
+      READ_DELAY_MS: ${READ_DELAY_MS:-50}
+    ports: ["127.0.0.1:8094:8080"]
+    mem_limit: 256m
+    stop_grace_period: 35s
+  ll5:
+    profiles: [leaderless]
+    image: cs6650-a4-leaderless:local
+    build:
+      context: .
+      dockerfile: services/leaderless/Dockerfile
+    environment:
+      NODE_ID: n5
+      NODE_COUNT: "5"
+      ROLE: coordinator
+      LEADER_URL: http://lf1:8080
+      FOLLOWER_URLS: http://lf2:8080,http://lf3:8080,http://lf4:8080,http://lf5:8080
+      PEER_URLS: http://ll1:8080,http://ll2:8080,http://ll3:8080,http://ll4:8080
+      WRITE_QUORUM_SIZE: "5"
+      READ_QUORUM_SIZE: "1"
+      WRITE_DELAY_MS: ${WRITE_DELAY_MS:-200}
+      READ_DELAY_MS: ${READ_DELAY_MS:-50}
+    ports: ["127.0.0.1:8095:8080"]
+    mem_limit: 256m
+    stop_grace_period: 35s
