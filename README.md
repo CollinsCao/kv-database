@@ -2,9 +2,8 @@
 
 Before implementing, read [development](docs/development.md), then the relevant
 part of [agreements and work plan](docs/agreements.md), and the
-[component test instructions](docs/testing.md#component-agent-checklist).
-Coding agents should read these docs before changing code. All detailed
-instructions live in `docs/`.
+[component test instructions](docs/testing.md).
+All detailed instructions live in `docs/`.
 
 This is an Assignment 4 scaffold: five-node Leader–Follower and Leaderless local
 clusters can start, but their KV routes deliberately return **501** until implemented.
