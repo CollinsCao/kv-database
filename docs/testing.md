@@ -11,7 +11,7 @@ Component development includes unit tests in these central directories:
 
 | Component | Unit test source directory |
 | --- | --- |
-| Shared protocol | `tests/unit/shared/` |
+| Common KV core and protocol | `tests/unit/shared/` |
 | Leader–Follower | `tests/unit/leader-follower/` |
 | Leaderless | `tests/unit/leaderless/` |
 | Load client | `tests/unit/load-test/` |
@@ -50,6 +50,7 @@ without meaningful tests of its assignment requirements.
 
 | Component | Minimum unit-test coverage |
 | --- | --- |
+| Common KV core | Missing keys/empty values; strict protocol validation; atomic per-key version reservation; concurrent get/apply; deterministic tuple maximum; duplicate/out-of-order application; delay injection. |
 | Leader–Follower | All three formal R/W cases; leader-only version assignment; per-key increments/order; W=1 returns before remaining propagation; W=5 waits for all replicas; R=3/R=5 select the newest required response; local-only read; missing keys/empty values; delay placement; failed peers return 503. |
 | Leaderless | Any node can coordinate; W=5 waits for every replica; reads stay local; deterministic equal-version conflict resolution; old updates cannot overwrite newer tuples; no recursive replication; concurrent writes avoid deadlocks; delays and dependency failures. |
 | Load client | Exact requested ratios and deterministic seed; hot-key clustering; LF write/read routing and LL node selection; complete-response timeout; per-request latency/gap fields; stale 404 and version comparisons; atomic acknowledged references; preserved failures and correct summary denominators. |
@@ -77,8 +78,8 @@ PR. Do not disable failing tests or claim unexecuted cluster/AWS checks passed.
 
 The whole-project test campaign separately owns the four cluster consistency
 cases below, end-to-end tests, AWS matrix execution, graphs and analysis. Supply
-startup/config commands and help debug reported failures. The report assembly
-uses the resulting supplied figures and interpretation.
+startup/config commands and help debug reported failures. The common KV core/report part assembles the PDF using the resulting supplied
+figures and interpretation.
 
 ## Required consistency tests (PDF pages 4 and 7)
 

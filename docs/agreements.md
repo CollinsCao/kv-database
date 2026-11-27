@@ -157,31 +157,50 @@ attempts/second, separate read/write counts and latency statistics, stale counts
 and denominators, exact N/R/W, ratio, seed, key count, threads, delays, commit and
 image identifiers. Preserve all failures; retries default to zero.
 
-## Four development work packages
+## Development work packages
+
+### Common KV core and report — `shared/` and `report/`
+
+Implement the thread-safe in-memory per-node KV engine behind `LocalStore`, the
+shared wire validation/serialization, and injectable read/write delay support.
+Add unit tests under `tests/unit/shared/` for empty values/missing keys, atomic
+local clock reservations, tuple ordering, duplicate/out-of-order application,
+concurrent access and delay support. Keep this module reusable by both databases.
+It owns local storage primitives, not quorum selection or peer HTTP coordination.
+
+`LocalStore.get` is a pure local lookup. `applyIfNewer` atomically retains the
+maximum tuple for a key and advances its observed local version clock even when
+appropriate concurrent metadata resolves the winner. `reserveNextVersion` reserves
+one integer above that key's maximum observed/reserved version, initially 1.
+Only the LF leader or LL write coordinator calls reservation; replica reception
+never assigns a new version. Do not wrap overflow back to a valid-looking number.
+Storage methods have no embedded sleeps: expose injectable delay support and
+let each database apply it once at the specified read/write points. This avoids
+double delays when coordination calls the storage primitives.
+
+This smaller algorithm part also assembles the PDF from supplied implementation
+explanations, finished graphs, results and analysis. Coordinate the walkthrough
+video/submission checklist. It does not own the full-system experiment campaign,
+graph generation or interpretation of results. Create report sources when ready.
 
 ### Leader–Follower — `services/leader-follower/`
 
-Replace the scaffold controller; implement shared types, config validation, local
-store, ordered replication lanes, the three quorum cases, forwarding/local reads,
-version assignment and dependency errors. Add deterministic component unit tests
+Replace the scaffold controller; use the shared LocalStore/protocol contracts and
+implement config validation, ordered replication lanes, the three quorum cases,
+forwarding/local reads, leader version assignment and dependency errors. Add deterministic component unit tests
 under `tests/unit/leader-follower/`, including acknowledgement thresholds, ordered
 background replication and the local-read behavior required for consistency tests.
 Supply exact startup/configuration commands and an explanation of message flows.
 Help debug failures reported by whole-system testing.
 
-### Leaderless and report — `services/leaderless/` and `report/`
+### Leaderless — `services/leaderless/`
 
-Replace the scaffold controller; implement five equivalent coordinators, W=5/R=1,
-peer/internal endpoint isolation, conflict ordering, local reads and error handling.
+Replace the scaffold controller; use the shared LocalStore/protocol contracts and
+implement five equivalent coordinators, W=5/R=1, peer/internal endpoint isolation,
+coordinator version reservation, conflict coordination, local reads and errors.
 Add component unit tests under `tests/unit/leaderless/` for coordination, conflict
 ordering, no recursive fanout and behavior during propagation. Supply startup
 commands and a technical explanation; help debug reported integration failures.
-
-This part has one formal N/R/W configuration and also assembles the final PDF.
-Use supplied experiment results, graphs and analysis; it does not execute the
-whole-system test campaign or own graph generation. Coordinate the video/submission
-checklist. Each component supplies its own implementation explanation. Create
-report sources when ready; no placeholder report is supplied.
 
 ### Load client — `clients/load-test/`
 
@@ -212,7 +231,7 @@ Stop resources after daily use.
 
 Hand over the validated results, finished graphs, analysis notes, commands and
 run metadata to support final PDF assembly. Final report writing/assembly belongs
-to the Leaderless/report part. Do not present hypothetical values as measurements.
+to the common KV core/report part. Do not present hypothetical values as measurements.
 
 ## Handoff boundaries
 
@@ -226,7 +245,10 @@ to the Leaderless/report part. Do not present hypothetical values as measurement
 - Report assembly uses the supplied results/graphs/analysis and all component
   explanations, checks consistency of run IDs and figures, and produces the PDF.
 
-The three components can develop independently against the shared contracts and
-mocked peers. Full-system tests need the relevant databases; final AWS runs and
-analysis need both databases and the load client. All four contributors must
-appear in walkthrough videos explaining their own code and its tricky/error cases.
+The four development parts use the shared contracts as their boundary. Both
+replication implementations can develop coordination against a mocked LocalStore
+and peer transport while the common core is implemented. Full service integration
+requires the real common core; complete AWS runs need both databases and the
+client. Do not duplicate the local storage engine in both service implementations.
+All five contributors must appear in walkthrough videos explaining their own
+code and its tricky/error cases.

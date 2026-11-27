@@ -14,18 +14,19 @@ Health checks and a passing scaffold build do not establish database correctness
 | Part | Name | Deliverables |
 | --- | --- | --- |
 | Environment, testing and analysis | Chen-Yen Wu | Docker/AWS/Terraform, whole-system tests, experiment execution, graphs, result analysis and evidence handoff |
-| Leader–Follower | TBD | Database implementation, three N/R/W cases and component unit tests |
-| Leaderless and report | TBD | Database implementation, component unit tests and final PDF assembly from supplied results/graphs |
+| Common KV core and report | TBD | Shared in-memory store, protocol/validation, delay support, unit tests and final PDF assembly from supplied evidence |
+| Leader–Follower | TBD | Leader/follower coordination, three N/R/W cases, ordered replication and component unit tests |
+| Leaderless | TBD | Five coordinators, W=5/R=1 replication, conflict coordination and component unit tests |
 | Load client | TBD | Adapt Assignment 2 Java client, workload generation, raw metrics/stale-read instrumentation and component unit tests |
 
-All four members explain their own contribution in the required walkthrough video.
+All five members explain their own contribution in the required walkthrough video.
 
 
 ## Project map
 
 | Location | Purpose |
 | --- | --- |
-| `shared/` | Shared Java protocol types and validation |
+| `shared/` | Common KV engine, local-store contract, protocol types and validation |
 | `services/leader-follower/` | Leader–Follower implementation |
 | `services/leaderless/` | Leaderless implementation |
 | `clients/load-test/` | Java read/write workload and instrumentation |
