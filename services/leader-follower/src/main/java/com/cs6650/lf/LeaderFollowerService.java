@@ -105,8 +105,10 @@ public class LeaderFollowerService implements LeaderFollowerServiceContract {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             if (!ack.isDone()) ack.completeExceptionally(new LfExceptions.DependencyException("Write delay interrupted", e));
+            propagateAfterTerminalFailure(value);
         } catch (RuntimeException e) {
             if (!ack.isDone()) ack.completeExceptionally(e);
+            propagateAfterTerminalFailure(value);
         }
     }
 
@@ -212,6 +214,12 @@ public class LeaderFollowerService implements LeaderFollowerServiceContract {
         } catch (RuntimeException e) {
             throw new LfExceptions.DependencyException("Replica storage failed", e);
         }
+    }
+
+    private void propagateAfterTerminalFailure(VersionedValue value) {
+        int w = configuration.getWriteQuorumSize();
+        if (w == 1) propagateRemaining(value, 0, true);
+        if (w == 3) propagateRemaining(value, 2, false);
     }
 
     private static Optional<VersionedValue> maximumOf(Optional<VersionedValue> left,

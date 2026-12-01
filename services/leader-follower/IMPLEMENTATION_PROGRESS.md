@@ -53,6 +53,26 @@
 - Rejection uses `AbortPolicy` through explicit 503 handling.
 - LF component suite currently reports 38 tests passing.
 
-## Checkpoint commits
+## Final verification
+
+- Java 17: verified.
+- Clean LF reactor test: 41 LF tests passing; 7 shared tests passing.
+- Full `mvn verify`: passing.
+- Docker: available, but shared production store bean is missing.
+- Cluster verification: not performed because production integration is blocked.
+- Status: IMPLEMENTATION COMPLETE — INTEGRATION BLOCKED.
+
+## Checkpoint commits (updated)
 
 - `0b695af` — Phase 1 configuration and domain abstractions.
+- `dd27730` — HTTP, writes, reads, transport, and ordered replication.
+
+## Independent review summary
+
+- No TODO/FIXME, unsupported required behavior, or unbounded executor was found.
+- HTTP transport has bounded connect/request timeouts and no retry.
+- Queue and worker counts are bounded.
+- No `LocalStore` lock is held across HTTP or delay operations.
+- Same-key lanes are serialized; separate keys progress independently.
+- Remaining follower propagation is retained after terminal write failures.
+- Remaining issue: shared concrete `LocalStore` production integration.
