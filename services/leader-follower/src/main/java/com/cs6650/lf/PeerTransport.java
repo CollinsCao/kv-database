@@ -10,4 +10,6 @@ public interface PeerTransport {
     void replicate(String origin, VersionedValue value) throws IOException;
 
     Optional<VersionedValue> localRead(String origin, String key) throws IOException;
+
+    Optional<VersionedValue> publicRead(String origin, String key) throws IOException;
 }

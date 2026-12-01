@@ -1,20 +1,20 @@
 # Leader-Follower Implementation Progress
 
-- Branch: `feature/collins-follower`
-- Current phase: Phase 1 complete; begin Phase 2
+- Branch: `feature/collins-leader-follower`
+- Current phase: Phase 6 comprehensive verification
 - Java verification: Microsoft OpenJDK 17.0.20.1
 - Shared concrete LocalStore: unavailable
 
 ## Completed phases
 
 - Phase 1: configuration and domain foundations
-
-## Pending phases
-
 - Phase 2: HTTP controller and local operations
 - Phase 3: leader-only write foundation
 - Phase 4: ordered replication and write quorum
 - Phase 5: quorum reads
+
+## Pending phases
+
 - Phase 6: comprehensive component tests
 - Phase 7: shared-core integration
 - Phase 8: local cluster verification where feasible
@@ -42,3 +42,17 @@
 ## Known external blockers
 
 - Shared module exposes only `LocalStore`, `KeyValueService`, protocol types and `ProtocolJson`; no concrete store or Spring bean was found.
+
+## Current implementation status
+
+- HTTP endpoints and strict JSON parsing are implemented.
+- Local and replica reads/writes are implemented behind `LocalStore`.
+- W=1, W=3, and W=5 orchestration is implemented with fixed-prefix required followers.
+- R=1, R=3, and R=5 selection is implemented.
+- Shared bounded executor has 8 workers and queue capacity 64.
+- Rejection uses `AbortPolicy` through explicit 503 handling.
+- LF component suite currently reports 38 tests passing.
+
+## Checkpoint commits
+
+- `0b695af` — Phase 1 configuration and domain abstractions.
