@@ -52,15 +52,15 @@ public class HttpPeerTransport implements PeerTransport {
 
     @Override
     public Optional<VersionedValue> localRead(String origin, String key) throws IOException {
-        return getVersion(origin + "/local_read?key=" + urlKey(key));
+        return getVersion(origin + "/local_read?key=" + urlKey(key), key);
     }
 
     @Override
     public Optional<VersionedValue> publicRead(String origin, String key) throws IOException {
-        return getVersion(origin + "/kv?key=" + urlKey(key));
+        return getVersion(origin + "/kv?key=" + urlKey(key), key);
     }
 
-    private Optional<VersionedValue> getVersion(String url) throws IOException {
+    private Optional<VersionedValue> getVersion(String url, String key) throws IOException {
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(5))
@@ -73,6 +73,9 @@ public class HttpPeerTransport implements PeerTransport {
             }
             try {
                 PeerValueReply reply = mapper.readValue(response.body(), PeerValueReply.class);
+                if (!reply.key().equals(key)) {
+                    throw new IOException("Mismatched key in peer read response: expected " + key + " but got " + reply.key());
+                }
                 return Optional.of(new VersionedValue(reply.key(), reply.value(), reply.version(),
                     reply.writer_id(), reply.operation_id()));
             } catch (RuntimeException e) {
@@ -89,5 +92,11 @@ public class HttpPeerTransport implements PeerTransport {
     }
 
     private record PeerValueReply(String key, String value, long version,
-                                  String writer_id, String operation_id, String node_id) {}
+                                  String writer_id, String operation_id, String node_id) {
+        PeerValueReply {
+            if (node_id == null || node_id.isEmpty()) {
+                throw new IllegalArgumentException("node_id is required");
+            }
+        }
+    }
 }

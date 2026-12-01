@@ -56,6 +56,12 @@ public class LfConfiguration implements InitializingBean, EnvironmentAware {
         if (nodeCount != 5) {
             throw illegal("NODE_COUNT must equal 5");
         }
+        if ("leader".equals(role) && !"n1".equals(nodeId)) {
+            throw illegal("ROLE=leader requires NODE_ID=n1");
+        }
+        if ("follower".equals(role) && "n1".equals(nodeId)) {
+            throw illegal("ROLE=follower cannot use NODE_ID=n1");
+        }
 
         validateHttpOrigin("LEADER_URL", leaderUrl);
         if (followerUrls == null || followerUrls.size() != 4) {

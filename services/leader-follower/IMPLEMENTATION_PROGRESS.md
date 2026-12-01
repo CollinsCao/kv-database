@@ -76,3 +76,13 @@
 - Same-key lanes are serialized; separate keys progress independently.
 - Remaining follower propagation is retained after terminal write failures.
 - Remaining issue: shared concrete `LocalStore` production integration.
+
+## Independent audit status
+
+- Independent audit document: `FINAL_AUDIT.md`
+- Corrected unbounded lock map by bounded write-lock stripes.
+- Corrected unresolved acknowledgment/completion futures for shutdown/rejection.
+- Enforced n1 leader and n2-n5 follower topology.
+- Added peer key/node_id response validation.
+- Clean LF test count: 46; shared count: 7.
+- Full Maven verify passing.

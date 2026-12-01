@@ -28,7 +28,7 @@ class LeaderFollowerLocalOperationsTest {
 
     @Test
     void followerWriteIsRejectedBeforeStoreOrDelay() throws Exception {
-        LfConfiguration c = leaderConfig(); c.setRole("follower"); c.validate();
+        LfConfiguration c = leaderConfig(); c.setNodeId("n2"); c.setRole("follower"); c.validate();
         LocalStore store = mock(LocalStore.class); PeerTransport peers = mock(PeerTransport.class);
         DelaySupport delay = mock(DelaySupport.class);
         LeaderFollowerService service = new LeaderFollowerService(store, peers, c, delay,

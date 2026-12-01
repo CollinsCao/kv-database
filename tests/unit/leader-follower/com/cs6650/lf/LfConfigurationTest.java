@@ -184,4 +184,19 @@ class LfConfigurationTest {
                 assertEquals(50, c.getReadDelayMs());
             });
     }
+
+    @Test
+    void leaderAndFollowerNodeRolesAreMappedToTopology() {
+        LfConfiguration leader = validLeader(5, 1);
+        leader.validate();
+
+        LfConfiguration follower = validLeader(5, 1);
+        follower.setNodeId("n2"); follower.setRole("follower"); follower.validate();
+
+        follower.setNodeId("n1");
+        assertThrows(IllegalStateException.class, follower::validate);
+
+        leader.setNodeId("n5");
+        assertThrows(IllegalStateException.class, leader::validate);
+    }
 }

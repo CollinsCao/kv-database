@@ -66,6 +66,33 @@ class OrderedReplicationCoordinatorTest {
         coordinator.close();
     }
 
+    @Test
+    void shutdownTerminatesPendingAcknowledgmentAndCompletion() throws Exception {
+        OrderedReplicationCoordinator coordinator = new OrderedReplicationCoordinator();
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        OrderedReplicationCoordinator.Submission submission = coordinator.submit("k", ack -> {
+            started.countDown();
+            release.await(1, TimeUnit.SECONDS);
+            ack.complete(null);
+        });
+        assertTrue(started.await(1, TimeUnit.SECONDS));
+        coordinator.close();
+        release.countDown();
+
+        assertTrue(submission.acknowledgment().isDone());
+        assertTrue(submission.completion().isDone());
+    }
+
+    @Test
+    void rejectedSubmissionHasTerminalFutures() throws Exception {
+        OrderedReplicationCoordinator coordinator = new OrderedReplicationCoordinator();
+        coordinator.close();
+        OrderedReplicationCoordinator.Submission submission = coordinator.submit("k", ack -> ack.complete(null));
+        assertTrue(submission.acknowledgment().isCompletedExceptionally());
+        assertTrue(submission.completion().isDone());
+    }
+
     private static void assertEqualsOne(AtomicInteger value) {
         if (value.get() != 1) throw new AssertionError("maximum active lane task was " + value.get());
     }

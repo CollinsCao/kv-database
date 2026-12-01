@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -17,6 +18,8 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -156,7 +159,7 @@ class LeaderFollowerWriteReadTest {
 
     @Test
     void followerPublicReadForwardsForRGreaterThanOne() throws Exception {
-        LfConfiguration c = config(1, 5); c.setRole("follower"); c.validate();
+        LfConfiguration c = config(1, 5); c.setNodeId("n2"); c.setRole("follower"); c.validate();
         LocalStore store = mock(LocalStore.class); PeerTransport peers = mock(PeerTransport.class);
         DelaySupport delay = mock(DelaySupport.class);
         VersionedValue value = new VersionedValue("k","v",2,"n1","op2");
@@ -167,5 +170,43 @@ class LeaderFollowerWriteReadTest {
         assertEquals(value, service.read("k").orElseThrow());
         verify(delay).awaitReadDelay();
         verify(peers).publicRead("http://lf1:8080", "k");
+    }
+
+    @Test
+    void concurrentSameKeyWritesPreserveReservedVersionAndEnqueueOrder() throws Exception {
+        LfConfiguration c = config(1, 1);
+        LocalStore store = mock(LocalStore.class);
+        PeerTransport peers = mock(PeerTransport.class);
+        DelaySupport delay = mock(DelaySupport.class);
+        AtomicInteger reserved = new AtomicInteger();
+        when(store.reserveNextVersion("k")).thenAnswer(a -> (long) reserved.incrementAndGet());
+        OrderedReplicationCoordinator coordinator = new OrderedReplicationCoordinator();
+        LeaderFollowerService service = new LeaderFollowerService(store, peers, c, delay,
+            () -> "op-" + reserved.get(), coordinator);
+
+        java.util.concurrent.CopyOnWriteArrayList<VersionedValue> propagated = new java.util.concurrent.CopyOnWriteArrayList<>();
+        CountDownLatch propagatedCalls = new CountDownLatch(8);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            propagated.add(invocation.getArgument(1));
+            propagatedCalls.countDown();
+            return null;
+        }).when(peers).replicate(anyString(), any(VersionedValue.class));
+
+        ExecutorService threads = java.util.concurrent.Executors.newFixedThreadPool(2);
+        Future<VersionedValue> a = threads.submit(() -> service.write(new WriteRequest("k", "a")));
+        Future<VersionedValue> b = threads.submit(() -> service.write(new WriteRequest("k", "b")));
+
+        VersionedValue first = a.get(3, TimeUnit.SECONDS);
+        VersionedValue second = b.get(3, TimeUnit.SECONDS);
+        assertTrue(first.version() == 1 || first.version() == 2);
+        assertTrue(second.version() == 1 || second.version() == 2);
+        assertTrue(first.version() != second.version());
+
+        assertTrue(propagatedCalls.await(3, TimeUnit.SECONDS));
+        for (int i = 0; i < 4; i++) assertEquals(1L, propagated.get(i).version());
+        for (int i = 4; i < 8; i++) assertEquals(2L, propagated.get(i).version());
+
+        threads.shutdownNow();
+        coordinator.close();
     }
 }

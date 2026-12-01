@@ -1,7 +1,6 @@
 package com.cs6650.lf;
 
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 
 import org.slf4j.Logger;
@@ -25,7 +24,8 @@ public class LeaderFollowerService implements LeaderFollowerServiceContract {
     private final DelaySupport delays;
     private final OperationIdGenerator operationIds;
     private final OrderedReplicationCoordinator replication;
-    private final ConcurrentHashMap<String, Object> writeLocks = new ConcurrentHashMap<>();
+    private static final int WRITE_LOCK_STRIPE_COUNT = 64;
+    private final Object[] writeLocks = new Object[WRITE_LOCK_STRIPE_COUNT];
 
     public LeaderFollowerService(LocalStore store, PeerTransport peers, LfConfiguration configuration,
                                  DelaySupport delays, OperationIdGenerator operationIds,
@@ -36,6 +36,9 @@ public class LeaderFollowerService implements LeaderFollowerServiceContract {
         this.delays = delays;
         this.operationIds = operationIds;
         this.replication = replication;
+        for (int i = 0; i < writeLocks.length; i++) {
+            writeLocks[i] = new Object();
+        }
     }
 
     @Override
@@ -44,7 +47,7 @@ public class LeaderFollowerService implements LeaderFollowerServiceContract {
             throw new LfExceptions.NotLeaderException();
         }
 
-        Object writeLock = writeLocks.computeIfAbsent(request.key(), ignored -> new Object());
+        Object writeLock = writeLocks[(request.key().hashCode() & 0x7fffffff) % WRITE_LOCK_STRIPE_COUNT];
         OrderedReplicationCoordinator.Submission submission;
         synchronized (writeLock) {
             long version;
