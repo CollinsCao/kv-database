@@ -107,9 +107,12 @@ Every value that `summary.json` reports about the cluster (`--database`, `--r`, 
 discover it. `--requests` must make `requests * write-percent / 100` a whole number,
 so the timed run has exactly the requested write/read counts; a multiple of 100 works
 for every matrix ratio. LF takes all five origins in `--nodes` plus `--leader`; LL takes
-the ALB origin alone, or all five origins locally where there is no ALB. Invalid
-arguments exit 2 with the reason. The runner is still pending, so a valid run also
-exits 2 with `NOT_IMPLEMENTED`.
+the ALB origin alone, or all five origins locally where there is no ALB.
+
+A run writes `attempts.csv` and `summary.json` to `--output` (default
+`tmp/results/RUN_ID`) and refuses to start if either file already exists there.
+Exit codes: 0 when the run completed, even if requests failed, because failures are
+measurements; 1 if it could not complete or write its output; 2 for invalid arguments.
 
 ## Configuration handoff
 
