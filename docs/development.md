@@ -87,6 +87,30 @@ placeholders or replace required behaviors with returning success.
 Each fresh clone needs its own local `/tmp/` entry if private notes are added.
 Build artifacts, credentials and Terraform state use the shared `.gitignore`.
 
+## Load client
+
+Adapted from the Assignment 2 Java client `client2` (A2 repository HEAD `df3b128`,
+`client2/` last changed in `8083677`, clean working tree, checked 2026-12-03).
+Carried over: per-worker in-memory request logs written to CSV only after all
+workers finish, nearest-rank percentiles, and wall time measured from before the
+workers start until all have joined. Not carried over: the generated OpenAPI client
+(replaced by `java.net.http`), the retry loop (Assignment 4 forbids retries) and the
+producer queue (replaced by a pre-generated, seeded operation list).
+
+```sh
+mvn -pl clients/load-test -am package
+java -jar clients/load-test/target/app.jar --help
+```
+
+Every value that `summary.json` reports about the cluster (`--database`, `--r`, `--w`,
+`--n`, delays, `--commit`, `--image`) is passed explicitly, because the client cannot
+discover it. `--requests` must make `requests * write-percent / 100` a whole number,
+so the timed run has exactly the requested write/read counts; a multiple of 100 works
+for every matrix ratio. LF takes all five origins in `--nodes` plus `--leader`; LL takes
+the ALB origin alone, or all five origins locally where there is no ALB. Invalid
+arguments exit 2 with the reason. The runner is still pending, so a valid run also
+exits 2 with `NOT_IMPLEMENTED`.
+
 ## Configuration handoff
 
 | Variable | Meaning |
