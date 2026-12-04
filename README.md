@@ -17,7 +17,7 @@ Health checks and a passing scaffold build do not establish database correctness
 | Common KV core and report | TBD | Shared in-memory store, protocol/validation, delay support, unit tests and final PDF assembly from supplied evidence |
 | Leader–Follower | TBD | Leader/follower coordination, three N/R/W cases, ordered replication and component unit tests |
 | Leaderless | TBD | Five coordinators, W=5/R=1 replication, conflict coordination and component unit tests |
-| Load client | TBD | Adapt Assignment 2 Java client, workload generation, raw metrics/stale-read instrumentation and component unit tests |
+| Load client | Zongyang Li | Adapt Assignment 2 Java client, workload generation, raw metrics/stale-read instrumentation and component unit tests |
 
 All five members explain their own contribution in the required walkthrough video.
 

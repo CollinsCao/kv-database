@@ -1,0 +1,182 @@
+{
+  "run_id" : "synthetic-lf-r1-w1-w10",
+  "database" : "leader-follower",
+  "n" : 5,
+  "r" : 1,
+  "w" : 1,
+  "write_percent_requested" : 10,
+  "read_percent_requested" : 90,
+  "requested" : {
+    "total" : 200,
+    "writes" : 20,
+    "reads" : 180
+  },
+  "observed" : {
+    "total" : 200,
+    "writes" : 20,
+    "reads" : 180,
+    "write_percent" : 10.0
+  },
+  "seed" : 1,
+  "hot_keys" : 5,
+  "threads" : 1,
+  "timeout_ms" : 30000,
+  "write_delay_ms" : 200,
+  "read_delay_ms" : 50,
+  "commit" : "synthetic",
+  "image" : "synthetic",
+  "java_version" : "synthetic",
+  "nodes" : [ "http://n1:8081", "http://n2:8082", "http://n3:8083", "http://n4:8084", "http://n5:8085" ],
+  "leader" : "http://n1:8081",
+  "started_at_epoch_ms" : 1767225601170,
+  "wall_time_ms" : 50690.609618,
+  "attempts_per_second" : 3.9455039406150862,
+  "successful_per_second" : 3.7285012238812563,
+  "successful" : 189,
+  "unsuccessful" : 11,
+  "warmup" : {
+    "enabled" : true,
+    "writes" : 5,
+    "ok" : 5,
+    "failed" : 0
+  },
+  "outcomes" : {
+    "read" : {
+      "ok" : 170,
+      "not_found" : 8,
+      "unavailable" : 0,
+      "other_http" : 0,
+      "timeout" : 1,
+      "transport" : 1,
+      "protocol" : 0
+    },
+    "write" : {
+      "ok" : 19,
+      "not_found" : 0,
+      "unavailable" : 1,
+      "other_http" : 0,
+      "timeout" : 0,
+      "transport" : 0,
+      "protocol" : 0
+    },
+    "all" : {
+      "ok" : 189,
+      "not_found" : 8,
+      "unavailable" : 1,
+      "other_http" : 0,
+      "timeout" : 1,
+      "transport" : 1,
+      "protocol" : 0
+    }
+  },
+  "latency_ms" : {
+    "read" : {
+      "all" : {
+        "count" : 180,
+        "mean_ms" : 223.4979558,
+        "median_ms" : 57.442706,
+        "p95_ms" : 64.420435,
+        "p99_ms" : 64.967182,
+        "p999_ms" : 30000.0,
+        "min_ms" : 3.0,
+        "max_ms" : 30000.0
+      },
+      "ok" : {
+        "count" : 170,
+        "mean_ms" : 57.45181484705883,
+        "median_ms" : 57.442706,
+        "p95_ms" : 64.420435,
+        "p99_ms" : 64.921632,
+        "p999_ms" : 64.967182,
+        "min_ms" : 50.196298,
+        "max_ms" : 64.967182
+      }
+    },
+    "write" : {
+      "all" : {
+        "count" : 20,
+        "mean_ms" : 523.0488786999999,
+        "median_ms" : 235.7225515,
+        "p95_ms" : 2011.523359,
+        "p99_ms" : 3303.58175,
+        "p999_ms" : 3303.58175,
+        "min_ms" : 208.967059,
+        "max_ms" : 3303.58175
+      },
+      "ok" : {
+        "count" : 19,
+        "mean_ms" : 487.41987231578946,
+        "median_ms" : 235.058913,
+        "p95_ms" : 3303.58175,
+        "p99_ms" : 3303.58175,
+        "p999_ms" : 3303.58175,
+        "min_ms" : 208.967059,
+        "max_ms" : 3303.58175
+      }
+    }
+  },
+  "staleness" : {
+    "reads" : 180,
+    "judged" : 178,
+    "stale" : 26,
+    "fresh" : 152,
+    "no_reference" : 0,
+    "not_judged" : 2,
+    "stale_not_found" : 8,
+    "stale_rate" : 0.14606741573033707,
+    "reads_with_inflight_write_at_start" : 0,
+    "stale_with_inflight_write_at_start" : 0,
+    "by_node" : {
+      "n1" : {
+        "judged" : 36,
+        "stale" : 0
+      },
+      "n2" : {
+        "judged" : 34,
+        "stale" : 0
+      },
+      "n3" : {
+        "judged" : 35,
+        "stale" : 4
+      },
+      "n4" : {
+        "judged" : 33,
+        "stale" : 9
+      },
+      "n5" : {
+        "judged" : 32,
+        "stale" : 5
+      },
+      "unattributed" : {
+        "judged" : 8,
+        "stale" : 8
+      }
+    }
+  },
+  "node_distribution" : {
+    "target" : {
+      "read" : {
+        "http://n1:8081" : 36,
+        "http://n2:8082" : 36,
+        "http://n3:8083" : 36,
+        "http://n4:8084" : 36,
+        "http://n5:8085" : 36
+      },
+      "write" : {
+        "http://n1:8081" : 20
+      }
+    },
+    "coordinator" : {
+      "read" : {
+        "n1" : 36,
+        "n2" : 34,
+        "n3" : 35,
+        "n4" : 33,
+        "n5" : 32
+      },
+      "write" : {
+        "n1" : 19
+      }
+    }
+  }
+}

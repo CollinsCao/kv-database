@@ -81,11 +81,66 @@ A healthy scaffold still returns 501, so also verify a KV write/read before any
 consistency or performance claim. Run all required consistency cases before the
 16 performance experiments.
 
-The exact client CLI and graph-generation commands must be supplied by its
-implementation. Preserve configured seed, hot-key count, ratios, per-request raw
-data, delays, image digests, and configuration before replacing processes. Reset
-all five node stores between cases. Keep failure metrics and explain ambiguity;
-do not retry until the results look successful.
+The client commands are in [Load client runs](#load-client-runs); graph-generation
+commands must be supplied by their implementation. Preserve configured seed, hot-key
+count, ratios, per-request raw data, delays, image digests, and configuration before
+replacing processes. Reset all five node stores between cases. Keep failure metrics
+and explain ambiguity; do not retry until the results look successful.
+
+## Load client runs
+
+Run these on the client host. Before each row, restart all five nodes with that row's
+database and `WRITE_QUORUM_SIZE`/`READ_QUORUM_SIZE`, so every run starts from empty
+stores and the `--r`/`--w` recorded in `summary.json` match the cluster. The image runs
+as uid 10001, so the host results directory must be writable by it.
+
+```sh
+CLIENT_IMAGE=YOUR_CLIENT_IMAGE:COMMIT      # pushed client image
+SERVER_COMMIT=COMMIT                       # commit the node images were built from
+SERVER_IMAGE=YOUR_NODE_IMAGE@sha256:DIGEST # node image actually running
+LF_LEADER=http://NODE1_PRIVATE_IP:8080
+LF_NODES=$LF_LEADER,http://NODE2_PRIVATE_IP:8080,http://NODE3_PRIVATE_IP:8080,http://NODE4_PRIVATE_IP:8080,http://NODE5_PRIVATE_IP:8080
+LL_ALB=http://ALB_DNS_NAME                 # from terraform output
+REQUESTS=1000 THREADS=32 TIMEOUT_MS=60000  # suggested; set the agreed values
+
+mkdir -p ~/results && sudo chown 10001:10001 ~/results
+run() { # run RUN_ID ARGS... : one matrix row
+  docker run --rm -v ~/results:/results "$CLIENT_IMAGE" --run-id "$1" --output "/results/$1" \
+    --requests "$REQUESTS" --threads "$THREADS" --timeout-ms "$TIMEOUT_MS" \
+    --commit "$SERVER_COMMIT" --image "$SERVER_IMAGE" "${@:2}"
+}
+lf() { run "$1" --database leader-follower --nodes "$LF_NODES" --leader "$LF_LEADER" "${@:2}"; }
+ll() { run "$1" --database leaderless --nodes "$LL_ALB" "${@:2}"; }
+
+# Leader-Follower W=5 R=1
+lf lf-r1-w5-w1  --r 1 --w 5 --write-percent 1
+lf lf-r1-w5-w10 --r 1 --w 5 --write-percent 10
+lf lf-r1-w5-w50 --r 1 --w 5 --write-percent 50
+lf lf-r1-w5-w90 --r 1 --w 5 --write-percent 90
+# Leader-Follower W=1 R=5
+lf lf-r5-w1-w1  --r 5 --w 1 --write-percent 1
+lf lf-r5-w1-w10 --r 5 --w 1 --write-percent 10
+lf lf-r5-w1-w50 --r 5 --w 1 --write-percent 50
+lf lf-r5-w1-w90 --r 5 --w 1 --write-percent 90
+# Leader-Follower W=3 R=3
+lf lf-r3-w3-w1  --r 3 --w 3 --write-percent 1
+lf lf-r3-w3-w10 --r 3 --w 3 --write-percent 10
+lf lf-r3-w3-w50 --r 3 --w 3 --write-percent 50
+lf lf-r3-w3-w90 --r 3 --w 3 --write-percent 90
+# Leaderless W=5 R=1, through the ALB
+ll ll-r1-w5-w1  --r 1 --w 5 --write-percent 1
+ll ll-r1-w5-w10 --r 1 --w 5 --write-percent 10
+ll ll-r1-w5-w50 --r 1 --w 5 --write-percent 50
+ll ll-r1-w5-w90 --r 1 --w 5 --write-percent 90
+```
+
+Each run writes `~/results/RUN_ID/attempts.csv` and `summary.json`, documented in
+[development](development.md#output-attemptscsv), and refuses to overwrite an existing
+run: to repeat one, move the old directory aside or use a new run ID. All other
+settings keep their defaults (10 hot keys, seed 42, warmup on, 200/50 ms delays).
+
+Suggested `TIMEOUT_MS=60000`: in a local smoke test at W=5 with 90 % writes, queued
+writes took up to about 22 s, close to the 30 s default.
 
 ## Stop, resume and cleanup
 
