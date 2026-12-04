@@ -103,6 +103,39 @@ The suite is now 46 LF tests. Tests cover configuration, strict HTTP, local oper
 - `mvn verify`: successful.
 - `git diff --check`: clean.
 
+## 2026-12-04 verification update
+
+### Remote/shared-core check
+
+- `git fetch --prune origin` completed.
+- `origin/main` and fetched branches did not add a concrete shared `LocalStore` implementation or Spring bean.
+- The shared source set contains an interface only.
+
+### Maven verification
+
+- Java: Microsoft OpenJDK `17.0.20.1+1-LTS`.
+- Clean LF reactor: 46 LF tests + 7 shared tests, 0 failures.
+- Full `mvn verify`: success.
+- `mvn verify -Pintegration`: success as a build, but 0 integration tests were discovered.
+- `git diff --check`: clean.
+
+### Real Docker startup
+
+- Docker daemon: available.
+- Five-node LF image build: success.
+- Container startup: all containers started, then exited with Spring startup failure.
+- Exact observed defect: `ScaffoldController` had no qualifying `LeaderFollowerService` bean because the shared concrete `LocalStore`/bean was absent.
+- No five-node HTTP endpoint became reachable; therefore no real quorum, consistency, delay, or throughput measurements were obtained.
+
+### Testing-tool availability
+
+- `tests/consistency` contains `ClusterEndpoints.java` only; required LF-1, LF-2, LF-3 and LL-1 `*IT.java` cases are absent.
+- `clients/load-test` is a scaffold printing `NOT_IMPLEMENTED`; it cannot generate the 16-run matrix or raw metrics.
+
+### Updated classification
+
+LF-owned implementation and component verification are complete. Shared-core integration and team-owned end-to-end/performance tooling remain genuine external blockers. The PR remains draft and is not ready to be marked ready for review until cluster evidence is supplied.
+
 ## Shared-core integration blocker
 
 No concrete `LocalStore` implementation or Spring bean exists in `shared/`.

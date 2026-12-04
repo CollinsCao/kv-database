@@ -62,6 +62,24 @@
 - Cluster verification: not performed because production integration is blocked.
 - Status: IMPLEMENTATION COMPLETE — INTEGRATION BLOCKED.
 
+## Actual verification performed (2026-12-04)
+
+- Remote fetch: completed; `origin/main` and the feature branch had no new remote commit beyond the local feature branch tip.
+- Maven clean LF reactor: **46 LF tests and 7 shared tests passing**, 0 failures.
+- Full `mvn verify` under Microsoft OpenJDK 17.0.20.1: **successful**.
+- `mvn verify -Pintegration`: build successful; no `*IT.java` cluster tests exist in the repository, so integration profile reported **0 tests**.
+- Docker: daemon available and the five-node LF image built successfully.
+- Five-node startup: containers started, but all five Spring applications failed before HTTP startup because `ScaffoldController` could not obtain `LeaderFollowerService`, and no `LocalStore`/`LeaderFollowerService` bean exists without the shared concrete implementation.
+- LF cluster endpoints, consistency configurations, and performance matrix: **not executed** because the cluster cannot start.
+- Load client: remains a scaffold and exits `NOT_IMPLEMENTED`; no assignment workload measurements were available.
+- No AWS resources were created or contacted.
+
+## Current acceptance status
+
+**IMPLEMENTATION COMPLETE — SHARED-CORE INTEGRATION BLOCKED — PR REMAINS DRAFT**
+
+No LF-owned source defect was identified during the actual startup attempt. The remaining blocker belongs to shared-core production integration and to team-owned consistency/load tooling.
+
 ## Checkpoint commits (updated)
 
 - `0b695af` — Phase 1 configuration and domain abstractions.

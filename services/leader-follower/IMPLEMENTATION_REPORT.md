@@ -114,3 +114,22 @@ All independently feasible LF implementation and component verification is compl
 ## 16. Independent audit result
 
 Independent review and correction verified 46 LF tests and 7 shared tests. Confirmed fixes cover bounded write-lock stripes, executor shutdown/rejection future terminality, topology role validation, and peer key/node_id validation. Full audit details are in `FINAL_AUDIT.md`.
+
+## 17. Actual verification evidence (2026-12-04)
+
+- Remote fetch completed; no new shared-core implementation was present on `origin/main` or fetched branches.
+- The shared module contains `LocalStore.java` only as an interface; it contains no concrete store and no `@Bean`/component implementation.
+- Clean LF reactor test passed: 46 LF tests and 7 shared tests, 0 failures.
+- Full reactor `mvn verify` under Microsoft OpenJDK 17.0.20.1 passed.
+- Integration-profile `mvn verify -Pintegration` built successfully and discovered 0 `*IT.java` tests.
+- Docker build succeeded and all five LF containers were created, but every node exited during Spring context initialization.
+- The leader log recorded: `Parameter 0 of constructor in ScaffoldController required a bean of type LeaderFollowerService that could not be found`.
+- The Docker cluster had no reachable `/health` endpoint, so W/R consistency scenarios and performance measurements could not be executed.
+- The load client is still `NOT_IMPLEMENTED`, and the consistency module contains only `ClusterEndpoints`.
+- No AWS deployment or paid resource use occurred.
+
+## 18. Final acceptance
+
+LF component implementation is complete and verified by unit/component tests. End-to-end verification and performance evidence remain blocked by missing shared production storage/bean wiring and missing team-owned consistency/load implementations.
+
+**PR status: draft, not ready for team review as final integration evidence.**
