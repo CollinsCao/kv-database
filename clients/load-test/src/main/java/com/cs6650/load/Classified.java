@@ -35,7 +35,10 @@ public record Classified(Outcome outcome, KvReplies.Reply reply, String error) {
         }
         String code = KvReplies.errorCode(http.body());
         String error = "http_" + status + (code == null ? "" : ":" + code);
-        if (status == 404 && type == OpType.READ) {
+        // Only a contract Error body makes a 404 the database's answer that the key is absent.
+        // Anything else, such as the ALB's plain-text 404 for an unrouted path, must not be
+        // counted as a missing key, and so never as a stale read.
+        if (status == 404 && type == OpType.READ && code != null) {
             return new Classified(Outcome.NOT_FOUND, null, error);
         }
         if (status == 503) {

@@ -48,6 +48,15 @@ class ClassifiedTest {
     }
 
     @Test
+    void notFoundWithoutAnErrorBodyIsNotAMissingKey() {
+        // What the Terraform ALB returns for a path outside its /kv rule
+        Classified alb = read(HttpOutcome.response(404, "Unknown public API path"));
+        assertEquals(Outcome.OTHER_HTTP, alb.outcome());
+        assertEquals("http_404", alb.error());
+        assertEquals(Outcome.OTHER_HTTP, read(HttpOutcome.response(404, "")).outcome());
+    }
+
+    @Test
     void errorStatusesKeepTheirErrorCode() {
         Classified unavailable = read(HttpOutcome.response(503, "{\"error\":\"DEPENDENCY_FAILURE\",\"message\":\"m\"}"));
         assertEquals(Outcome.UNAVAILABLE, unavailable.outcome());

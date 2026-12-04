@@ -81,6 +81,22 @@ class RunSummaryTest {
     }
 
     @Test
+    void staleReadsAreAttributedToTheReplyingNode() {
+        Map<String, RunSummary.NodeStale> byNode = summarize(sample()).staleness().byNode();
+        // Judged reads only: n2 had a stale and a fresh read, the stale 404 has no node_id,
+        // and the no-reference read on n1 and the failed reads on n3/n4 are outside the denominator
+        assertEquals(Map.of(
+                "n2", new RunSummary.NodeStale(2, 1),
+                "n4", new RunSummary.NodeStale(1, 0),
+                "n5", new RunSummary.NodeStale(1, 0),
+                RunSummary.UNATTRIBUTED, new RunSummary.NodeStale(1, 1)), byNode);
+        long judged = byNode.values().stream().mapToLong(RunSummary.NodeStale::judged).sum();
+        long stale = byNode.values().stream().mapToLong(RunSummary.NodeStale::stale).sum();
+        assertEquals(summarize(sample()).staleness().judged(), judged);
+        assertEquals(summarize(sample()).staleness().stale(), stale);
+    }
+
+    @Test
     void staleRateIsNullWhenNothingWasJudged() {
         RunSummary summary = summarize(List.of(read(Outcome.TIMEOUT, Staleness.NOT_JUDGED, false, "n1", 5)));
         assertNull(summary.staleness().staleRate());
@@ -177,5 +193,6 @@ class RunSummaryTest {
         assertEquals(3, json.get("warmup").get("ok").asInt());
         assertEquals(0, json.get("warmup").get("failed").asInt());
         assertEquals(1, json.get("outcomes").get("read").get("ok").asInt());
+        assertEquals(1, json.get("staleness").get("by_node").get("n1").get("judged").asInt());
     }
 }

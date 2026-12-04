@@ -74,11 +74,6 @@ public final class StalenessOracle {
         return new ReadSnapshot(state.acknowledged.get(), inflight);
     }
 
-    /** The current reference for a key, or null; for warmup checks and tests. */
-    public VersionedValue reference(String key) {
-        return state(key).acknowledged.get();
-    }
-
     /**
      * Judges a read against what it saw at its start.
      *

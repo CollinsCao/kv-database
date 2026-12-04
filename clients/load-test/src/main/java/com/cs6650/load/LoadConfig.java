@@ -28,7 +28,6 @@ public record LoadConfig(
         Database database,
         List<URI> nodes,
         URI leader,
-        int n,
         int r,
         int w,
         int writePercent,
@@ -60,7 +59,6 @@ public record LoadConfig(
               --requests COUNT     timed requests; COUNT * P must be divisible by 100
 
             Options (default):
-              --n N                replicas in the cluster (5)
               --threads T          concurrent workers (64)
               --hot-keys K         number of keys the workload uses (10)
               --seed S             workload seed (42)
@@ -76,15 +74,23 @@ public record LoadConfig(
             """;
 
     private static final Set<String> FLAGS = Set.of(
-            "run-id", "database", "nodes", "leader", "n", "r", "w", "write-percent", "requests",
+            "run-id", "database", "nodes", "leader", "r", "w", "write-percent", "requests",
             "threads", "hot-keys", "seed", "timeout-ms", "warmup", "write-delay-ms", "read-delay-ms",
             "commit", "image", "output");
 
     // Used as a directory name, so keep it to characters that are safe everywhere
     private static final Pattern RUN_ID = Pattern.compile("[A-Za-z0-9._-]+");
 
+    /** Replicas in every cluster: the assignment fixes N = 5 (one leader and four followers). */
+    public static final int N = 5;
+
     public LoadConfig {
         nodes = List.copyOf(nodes);
+    }
+
+    /** N, recorded in summary.json. */
+    public int n() {
+        return N;
     }
 
     /** Timed write requests: exactly requests * writePercent / 100. */
@@ -109,9 +115,8 @@ public record LoadConfig(
         List<URI> nodes = parseOrigins(required(values, "nodes"));
         URI leader = values.containsKey("leader") ? parseOrigin(values.get("leader"), "--leader") : null;
 
-        int n = intValue(values, "n", 5, 1, Integer.MAX_VALUE);
-        int r = intValue(values, "r", null, 1, n);
-        int w = intValue(values, "w", null, 1, n);
+        int r = intValue(values, "r", null, 1, N);
+        int w = intValue(values, "w", null, 1, N);
         int writePercent = intValue(values, "write-percent", null, 0, 100);
         int requests = intValue(values, "requests", null, 1, Integer.MAX_VALUE / 100);
         if (requests * writePercent % 100 != 0) {
@@ -129,16 +134,16 @@ public record LoadConfig(
         String image = values.getOrDefault("image", "unknown");
         Path output = Path.of(values.getOrDefault("output", "tmp/results/" + runId));
 
-        validateTopology(database, nodes, leader, n, r, w);
+        validateTopology(database, nodes, leader, r, w);
 
-        return new LoadConfig(runId, database, nodes, leader, n, r, w, writePercent, requests, threads,
+        return new LoadConfig(runId, database, nodes, leader, r, w, writePercent, requests, threads,
                 hotKeys, seed, timeout, warmup, writeDelayMs, readDelayMs, commit, image, output);
     }
 
-    private static void validateTopology(Database database, List<URI> nodes, URI leader, int n, int r, int w) {
+    private static void validateTopology(Database database, List<URI> nodes, URI leader, int r, int w) {
         if (database == Database.LEADER_FOLLOWER) {
-            if (nodes.size() != n) {
-                throw new UsageException("leader-follower needs all " + n + " node origins in --nodes, got " + nodes.size());
+            if (nodes.size() != N) {
+                throw new UsageException("leader-follower needs all " + N + " node origins in --nodes, got " + nodes.size());
             }
             if (leader == null) {
                 throw new UsageException("leader-follower needs --leader");
@@ -150,12 +155,12 @@ public record LoadConfig(
             if (leader != null) {
                 throw new UsageException("--leader applies only to leader-follower");
             }
-            if (nodes.size() != 1 && nodes.size() != n) {
-                throw new UsageException("leaderless needs the ALB alone or all " + n + " node origins in --nodes, got "
+            if (nodes.size() != 1 && nodes.size() != N) {
+                throw new UsageException("leaderless needs the ALB alone or all " + N + " node origins in --nodes, got "
                         + nodes.size());
             }
-            if (r != 1 || w != n) {
-                throw new UsageException("leaderless is fixed at R=1 and W=N=" + n + ", got R=" + r + " W=" + w);
+            if (r != 1 || w != N) {
+                throw new UsageException("leaderless is fixed at R=1 and W=N=" + N + ", got R=" + r + " W=" + w);
             }
         }
     }

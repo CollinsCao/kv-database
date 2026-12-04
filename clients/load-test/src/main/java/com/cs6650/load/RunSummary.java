@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -72,11 +74,21 @@ public record RunSummary(
      * @param staleRate                     stale / judged; null if nothing was judged
      * @param readsWithInflightWriteAtStart reads that started while a write to their key was in flight
      * @param staleWithInflightWriteAtStart of those, the ones judged stale
+     * @param byNode                        judged and stale reads per replying node_id, for the PDF's
+     *                                      "stale reads from Followers or non-Write Coordinator nodes";
+     *                                      a 404 carries no node_id, so those count under "unattributed"
      */
     public record Stale(
             long reads, long judged, long stale, long fresh, long noReference, long notJudged,
             long staleNotFound, Double staleRate,
-            long readsWithInflightWriteAtStart, long staleWithInflightWriteAtStart) {}
+            long readsWithInflightWriteAtStart, long staleWithInflightWriteAtStart,
+            Map<String, NodeStale> byNode) {}
+
+    /** Judged reads answered by one node, and how many of them were stale. */
+    public record NodeStale(long judged, long stale) {}
+
+    /** The byNode key for judged reads whose reply had no node_id (404s). */
+    public static final String UNATTRIBUTED = "unattributed";
 
     /**
      * @param target      "read"/"write" to the origin the client sent to, to its count
@@ -118,7 +130,7 @@ public record RunSummary(
     }
 
     public void write(Path file) throws IOException {
-        JSON.writeValue(file.toFile(), this);
+        Files.writeString(file, toJson() + "\n", StandardCharsets.UTF_8);
     }
 
     public String toJson() throws IOException {
@@ -172,7 +184,26 @@ public record RunSummary(
                 .filter(a -> a.inflightWriteAtStart() && a.stale() == Staleness.STALE).count();
         return new Stale(reads.size(), judged, stale, fresh,
                 count(reads, Staleness.NO_REFERENCE), count(reads, Staleness.NOT_JUDGED),
-                staleNotFound, judged == 0 ? null : (double) stale / judged, inflight, staleInflight);
+                staleNotFound, judged == 0 ? null : (double) stale / judged, inflight, staleInflight,
+                staleByNode(reads));
+    }
+
+    private static Map<String, NodeStale> staleByNode(List<AttemptRecord> reads) {
+        Map<String, long[]> counts = new TreeMap<>();
+        for (AttemptRecord a : reads) {
+            if (a.stale() != Staleness.STALE && a.stale() != Staleness.FRESH) {
+                continue;
+            }
+            String node = a.coordinatorNode() == null ? UNATTRIBUTED : a.coordinatorNode();
+            long[] c = counts.computeIfAbsent(node, k -> new long[2]);
+            c[0]++;
+            if (a.stale() == Staleness.STALE) {
+                c[1]++;
+            }
+        }
+        Map<String, NodeStale> byNode = new LinkedHashMap<>();
+        counts.forEach((node, c) -> byNode.put(node, new NodeStale(c[0], c[1])));
+        return byNode;
     }
 
     private static long count(List<AttemptRecord> reads, Staleness verdict) {

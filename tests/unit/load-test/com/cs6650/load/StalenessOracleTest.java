@@ -85,7 +85,7 @@ class StalenessOracleTest {
         oracle.beginWrite(KEY);
         oracle.endWrite(KEY, tuple(4)); // the later write is acknowledged first
         oracle.endWrite(KEY, tuple(3));
-        assertEquals(tuple(4), oracle.reference(KEY));
+        assertEquals(tuple(4), oracle.beginRead(KEY).reference());
     }
 
     @Test
@@ -94,7 +94,7 @@ class StalenessOracleTest {
         oracle.beginWrite(KEY);
         assertTrue(oracle.beginRead(KEY).inflightWrite());
         oracle.endWrite(KEY, null);
-        assertEquals(tuple(2), oracle.reference(KEY));
+        assertEquals(tuple(2), oracle.beginRead(KEY).reference());
         assertFalse(oracle.beginRead(KEY).inflightWrite());
     }
 
@@ -122,7 +122,7 @@ class StalenessOracleTest {
     @Test
     void keysAreIndependentAndUnknownKeysAreRejected() {
         StalenessOracle oracle = oracleWithReference(tuple(7));
-        assertNull(oracle.reference("hot-2"));
+        assertNull(oracle.beginRead("hot-2").reference());
         assertThrows(IllegalArgumentException.class, () -> oracle.beginRead("cold"));
         assertThrows(IllegalArgumentException.class, () -> oracle.beginWrite("cold"));
     }
@@ -133,7 +133,7 @@ class StalenessOracleTest {
         oracle.beginWrite(KEY);
         VersionedValue other = new VersionedValue("hot-2", "v", 1, "n1", "op");
         assertThrows(IllegalArgumentException.class, () -> oracle.endWrite(KEY, other));
-        assertNull(oracle.reference(KEY));
+        assertNull(oracle.beginRead(KEY).reference());
         assertFalse(oracle.beginRead(KEY).inflightWrite());
     }
 
@@ -167,7 +167,7 @@ class StalenessOracleTest {
         for (long h : highest) {
             expected = Math.max(expected, h);
         }
-        assertEquals(expected, oracle.reference(KEY).version());
+        assertEquals(expected, oracle.beginRead(KEY).reference().version());
         assertFalse(oracle.beginRead(KEY).inflightWrite());
     }
 }
