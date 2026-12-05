@@ -46,7 +46,7 @@ is needed for the inconsistency test, not the 16-run performance matrix.
 ```sh
 docker compose --profile leader-follower down
 # Five equal nodes at 8091..8095; any node coordinates writes (W=5, R=1).
-docker compose --profifivele leaderless up --build -d
+docker compose --profile leaderless up --build -d 
 curl http://localhost:8091/health
 docker compose --profile leaderless down
 ```
