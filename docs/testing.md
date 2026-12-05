@@ -4,8 +4,9 @@
 
 `mvn verify` builds all five modules and runs shared wire-agreement tests offline.
 There are no database consistency tests or real load results yet. The node apps
-return 501 for KV operations; the client exits 2 for an actual run. These explicit
-failures prevent interpreting scaffold startup as implemented behavior.
+return 501 for KV operations; these explicit failures prevent interpreting scaffold
+startup as implemented behavior. The load client is implemented and runs against any
+cluster that serves the [HTTP contract](../contracts/openapi.yaml).
 
 Component development includes unit tests in these central directories:
 

@@ -87,6 +87,150 @@ placeholders or replace required behaviors with returning success.
 Each fresh clone needs its own local `/tmp/` entry if private notes are added.
 Build artifacts, credentials and Terraform state use the shared `.gitignore`.
 
+## Load client
+
+Adapted from the Assignment 2 Java client `client2` (A2 repository HEAD `df3b128`,
+`client2/` last changed in `8083677`, clean working tree, checked 2026-12-03).
+Carried over: per-worker in-memory request logs written to CSV only after all
+workers finish, nearest-rank percentiles, and wall time measured from before the
+workers start until all have joined. Not carried over: the generated OpenAPI client
+(replaced by `java.net.http`), the retry loop (Assignment 4 forbids retries) and the
+producer queue (replaced by a pre-generated, seeded operation list).
+
+```sh
+mvn -pl clients/load-test -am package
+java -jar clients/load-test/target/app.jar --help
+```
+
+Every value that `summary.json` reports about the cluster (`--database`, `--r`, `--w`,
+delays, `--commit`, `--image`) is passed explicitly, because the client cannot
+discover it; N is fixed at 5, as the assignment requires. `--requests` must make `requests * write-percent / 100` a whole number,
+so the timed run has exactly the requested write/read counts; a multiple of 100 works
+for every matrix ratio. LF takes all five origins in `--nodes` plus `--leader`; LL takes
+the ALB origin alone, or all five origins locally where there is no ALB.
+
+A run writes `attempts.csv` and `summary.json` to `--output` (default
+`tmp/results/RUN_ID`) and refuses to start if either file already exists there.
+Exit codes: 0 when the run completed, even if requests failed, because failures are
+measurements; 1 if it could not complete or write its output; 2 for invalid arguments.
+
+### Workload and same-key clustering
+
+The client builds exactly `writes` writes and `reads` reads, shuffles them with
+`java.util.Random(seed)` (its algorithm is fixed by the Java specification, so a seed
+gives the same sequence on any JVM), and assigns each a key drawn uniformly from the
+hot keys `hot-1`..`hot-K`. Workers start operations in sequence order. With K keys,
+operations on a key are on average K positions apart, so with T workers about T/K
+operations per key are in flight at once and reads and writes on a key interleave
+closely in time. `gap_ns` and `previous_op_same_key` measure how closely.
+
+With `--warmup true` (the default) each key is written once, sequentially, before the
+timed run, so every timed read has an acknowledged reference to be judged against.
+Warmup writes are not in `attempts.csv`; `summary.json` reports their count.
+
+### Local runs
+
+Start one Compose profile (see [Local clusters](#local-clusters)) with the W/R in `.env`
+that you pass as `--w`/`--r`, then:
+
+```sh
+java -jar clients/load-test/target/app.jar --run-id local-lf-r1-w5-w10 \
+  --database leader-follower --leader http://localhost:8081 \
+  --nodes http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:8084,http://localhost:8085 \
+  --r 1 --w 5 --write-percent 10 --requests 1000 --threads 32
+java -jar clients/load-test/target/app.jar --run-id local-ll-r1-w5-w10 \
+  --database leaderless \
+  --nodes http://localhost:8091,http://localhost:8092,http://localhost:8093,http://localhost:8094,http://localhost:8095 \
+  --r 1 --w 5 --write-percent 10 --requests 1000 --threads 32
+```
+
+Progress is printed every 10 s from the start of the timed run; the warmup before it
+takes about one write latency per hot key. The AWS commands for the 16 matrix rows
+are in [deployment](deployment.md#load-client-runs). Build and test with JDK 17, the
+client image's runtime: on JDK 17, `HttpRequest.timeout` does not bound a stalled
+response body, which `HttpKvTransportTest` checks; newer JDKs hide that difference.
+
+### Output: `attempts.csv`
+
+One row per timed request, failures included, ordered by `request_id`, with exactly
+the columns of [attempts-header.csv](../contracts/attempts-header.csv). An absent value
+is an empty field, never 0. Fields containing a comma, quote or line break are quoted
+(RFC 4180).
+
+| Column | Meaning |
+| --- | --- |
+| `run_id` | `--run-id` |
+| `request_id` | 0-based position in the seeded sequence |
+| `key`, `operation` | hot key; `read` or `write` |
+| `target_node` | origin the client sent to: a node, or the ALB for LL on AWS |
+| `coordinator_node` | `node_id` from the reply; empty without a parsed reply (failures, 404) |
+| `start_epoch_ms` | wall-clock start, for correlating with server logs only |
+| `start_offset_ns`, `end_offset_ns` | monotonic, nanoseconds since the timed run began |
+| `latency_ns` | `end_offset_ns - start_offset_ns`; for a timeout, about `--timeout-ms` |
+| `http_status` | empty if no complete response arrived (timeout, transport failure) |
+| `returned_version`, `returned_writer_id`, `returned_operation_id` | tuple of a successful reply: the stored value for a read, the acknowledged write for a write |
+| `reference_*_at_start` | highest acknowledged tuple for the key when the request started; empty if none |
+| `stale` | reads only: `true` if the reply was older than the reference, or 404 while a reference existed; `false` if equal or newer; empty if there was no reference or the read failed. Writes: empty |
+| `previous_op_same_key` | `read`/`write` of the previous timed operation started on this key by any worker; empty for the key's first |
+| `gap_ns` | nanoseconds between that operation's start and this one's; empty (not 0) for the key's first |
+| `inflight_write_at_start` | `true` if a write to the key had been sent but not answered when this request started |
+| `error` | empty on success; otherwise `http_<status>[:<error code>]`, `timeout: …`, `transport: …` or `protocol: …` |
+
+Staleness compares `(version, writer_id, operation_id)` with the shared
+`VersionedValue.ORDER`. The reference is the maximum acknowledged tuple, updated
+atomically when a write's 201 arrives; a read is judged only against what was
+acknowledged when it started, never relabeled by a later acknowledgement. A read
+during an unacknowledged write may return either value without being stale; filter on
+`inflight_write_at_start` to separate those. For the interval graph, rows with an empty
+`gap_ns` have no interval; `previous_op_same_key` = `write` with `operation` = `read`
+selects read-after-write intervals.
+
+### Output: `summary.json`
+
+Counted from the same rows as `attempts.csv`, so the files cannot disagree. Keys:
+
+- Settings: `run_id`, `database`, `n`, `r`, `w`, `write_percent_requested`,
+  `read_percent_requested`, `seed`, `hot_keys`, `threads`, `timeout_ms`,
+  `write_delay_ms`, `read_delay_ms`, `commit`, `image`, `java_version`, `nodes`, `leader`.
+- `requested` and `observed`: `total`, `writes`, `reads`; `observed.write_percent` is
+  computed from what ran.
+- `started_at_epoch_ms`, `wall_time_ms` (from before the workers start until all finish),
+  `attempts_per_second`, `successful_per_second`.
+- `successful` (outcome `ok`) and `unsuccessful` (everything else, 404s included).
+- `outcomes.read|write|all`: counts of every outcome, zeros included: `ok`, `not_found`
+  (404 read with a contract Error body), `unavailable` (503), `other_http` (e.g. 409,
+  400, 502, or a 404 without an Error body such as the ALB's own), `timeout`,
+  `transport`, `protocol` (expected status, body not matching the contract).
+- `latency_ms.read|write.all|ok`: `count`, `mean_ms`, `median_ms`, `p95_ms`, `p99_ms`,
+  `p999_ms`, `min_ms`, `max_ms` (nearest rank); `all` includes failures, `ok` only
+  successes; `null` when there were none.
+- `staleness`: `reads`, `judged` (= `stale` + `fresh`, the denominator of `stale_rate`),
+  `stale`, `fresh`, `no_reference`, `not_judged` (failed reads), `stale_not_found`,
+  `stale_rate` (`null` if nothing was judged), `reads_with_inflight_write_at_start`,
+  `stale_with_inflight_write_at_start`, and `by_node`: `judged` and `stale` per replying
+  `node_id`, i.e. stale reads from followers or non-coordinator nodes. A 404 Error body
+  has no `node_id`, so judged 404s count under `unattributed`; for LF, `target_node` in
+  `attempts.csv` still identifies their node.
+- `node_distribution.target|coordinator.read|write`: request counts per target origin
+  and per replying `node_id`.
+- `warmup`: `enabled`, `writes`, `ok`, `failed`.
+
+### Synthetic fixtures
+
+[`experiments/fixtures/synthetic-lf-r1-w1-w10/`](../experiments/fixtures/synthetic-lf-r1-w1-w10/)
+holds an `attempts.csv` and `summary.json` written by the real client code against a
+**simulated** LF W1/R1 cluster with simulated time, for developing the plotting pipeline.
+They contain stale reads, stale 404s, a 503, a timeout, a transport failure and a
+write-latency tail. They are not measurements: never use them in the report. They are
+single-threaded, so `inflight_write_at_start` is always `false`; use a local run for
+that column. `SyntheticFixturesTest` fails when they no longer match the client's output;
+after an intentional format change, regenerate them:
+
+```sh
+mvn -pl clients/load-test -am test -Dtest=SyntheticFixturesTest -Dfixtures.update=true \
+  -Dsurefire.failIfNoSpecifiedTests=false
+```
+
 ## Configuration handoff
 
 | Variable | Meaning |
