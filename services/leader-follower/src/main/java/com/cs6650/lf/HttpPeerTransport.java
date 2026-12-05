@@ -9,44 +9,58 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import com.cs6650.kv.ProtocolJson;
 import com.cs6650.kv.VersionedValue;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
-/** Java 17 HTTP transport with bounded timeouts and no retries. */
+/** Java 17 HTTP transport with a complete-exchange deadline and no retries. */
 @Component
 public class HttpPeerTransport implements PeerTransport {
+    static final Duration EXCHANGE_TIMEOUT = Duration.ofSeconds(5);
+
     private final HttpClient client;
     private final ObjectMapper mapper;
+    private final Duration exchangeTimeout;
 
     public HttpPeerTransport() {
         this(HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(2))
-            .build(), ProtocolJson.mapper());
+            .build(), ProtocolJson.mapper(), EXCHANGE_TIMEOUT);
     }
 
     HttpPeerTransport(HttpClient client, ObjectMapper mapper) {
+        this(client, mapper, EXCHANGE_TIMEOUT);
+    }
+
+    HttpPeerTransport(HttpClient client, ObjectMapper mapper, Duration exchangeTimeout) {
         this.client = client;
         this.mapper = mapper;
+        this.exchangeTimeout = exchangeTimeout;
+        if (exchangeTimeout.isZero() || exchangeTimeout.isNegative()) {
+            throw new IllegalArgumentException("exchange timeout must be positive");
+        }
+    }
+
+    private Duration exchangeTimeout() {
+        return exchangeTimeout;
     }
 
     @Override
     public void replicate(String origin, VersionedValue value) throws IOException {
-        try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(origin + "/internal/replicate"))
-                .timeout(Duration.ofSeconds(5))
-                .header("Content-Type", "application/json")
-                .PUT(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(value)))
-                .build();
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 204) {
-                throw new IOException("Replica dependency returned HTTP " + response.statusCode());
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("Replica transport interrupted", e);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(origin + "/internal/replicate"))
+            .timeout(EXCHANGE_TIMEOUT)
+            .header("Content-Type", "application/json")
+            .PUT(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(value)))
+            .build();
+        HttpResponse<String> response = send(request, "Replica " + origin);
+        if (response.statusCode() != 204) {
+            throw new IOException("Replica dependency returned HTTP " + response.statusCode());
         }
     }
 
@@ -61,29 +75,44 @@ public class HttpPeerTransport implements PeerTransport {
     }
 
     private Optional<VersionedValue> getVersion(String url, String key) throws IOException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+            .timeout(EXCHANGE_TIMEOUT)
+            .GET()
+            .build();
+        HttpResponse<String> response = send(request, "Read " + url);
+        if (response.statusCode() == 404) return Optional.empty();
+        if (response.statusCode() != 200) {
+            throw new IOException("Read dependency returned HTTP " + response.statusCode());
+        }
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofSeconds(5))
-                .GET()
-                .build();
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 404) return Optional.empty();
-            if (response.statusCode() != 200) {
-                throw new IOException("Read dependency returned HTTP " + response.statusCode());
+            PeerValueReply reply = mapper.readValue(response.body(), PeerValueReply.class);
+            if (!reply.key().equals(key)) {
+                throw new IOException("Mismatched key in peer read response: expected " + key + " but got " + reply.key());
             }
-            try {
-                PeerValueReply reply = mapper.readValue(response.body(), PeerValueReply.class);
-                if (!reply.key().equals(key)) {
-                    throw new IOException("Mismatched key in peer read response: expected " + key + " but got " + reply.key());
-                }
-                return Optional.of(new VersionedValue(reply.key(), reply.value(), reply.version(),
-                    reply.writer_id(), reply.operation_id()));
-            } catch (RuntimeException e) {
-                throw new IOException("Invalid peer read response", e);
-            }
+            return Optional.of(new VersionedValue(reply.key(), reply.value(), reply.version(),
+                reply.writer_id(), reply.operation_id()));
+        } catch (RuntimeException e) {
+            throw new IOException("Invalid peer read response", e);
+        }
+    }
+
+    private HttpResponse<String> send(HttpRequest request, String operation) throws IOException {
+        CompletableFuture<HttpResponse<String>> exchange =
+            client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        try {
+            return exchange.get(exchangeTimeout().toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            exchange.cancel(true);
+            throw new IOException(operation + " did not complete within "
+                + exchangeTimeout().toMillis() + " ms", e);
         } catch (InterruptedException e) {
+            exchange.cancel(true);
             Thread.currentThread().interrupt();
-            throw new IOException("Read transport interrupted", e);
+            throw new IOException(operation + " transport interrupted", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof IOException io) throw io;
+            throw new IOException(operation + " transport failed", cause);
         }
     }
 
