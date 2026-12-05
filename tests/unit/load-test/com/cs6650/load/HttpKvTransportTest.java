@@ -16,6 +16,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
@@ -34,6 +36,7 @@ class HttpKvTransportTest {
     private final AtomicReference<String> lastBody = new AtomicReference<>();
     private final AtomicReference<String> lastContentType = new AtomicReference<>();
     private final Set<Integer> clientPorts = ConcurrentHashMap.newKeySet();
+    private final CountDownLatch connectionAborted = new CountDownLatch(1);
 
     @BeforeEach
     void startServer() throws IOException {
@@ -52,13 +55,24 @@ class HttpKvTransportTest {
             } else if (query != null && query.contains("down")) {
                 respond(exchange, 503, "{\"error\":\"DEPENDENCY_FAILURE\",\"message\":\"peer down\"}");
             } else if (query != null && query.contains("slow-body")) {
-                // Headers now, body much later: HttpRequest.timeout alone would not stop this
+                // Headers now, then a byte every 50 ms for 3 s: HttpRequest.timeout alone would not
+                // stop this. A write fails once the client has closed the connection, which is how
+                // the server tells an aborted exchange from one the client silently left open.
                 exchange.sendResponseHeaders(200, 0);
                 OutputStream out = exchange.getResponseBody();
-                out.write('{');
-                out.flush();
-                sleep(3_000);
-                exchange.close();
+                try {
+                    out.write('{');
+                    out.flush();
+                    for (int i = 0; i < 60; i++) {
+                        sleep(50);
+                        out.write(' ');
+                        out.flush();
+                    }
+                } catch (IOException e) {
+                    connectionAborted.countDown();
+                } finally {
+                    exchange.close();
+                }
             } else if ("PUT".equals(exchange.getRequestMethod())) {
                 respond(exchange, 201, "{\"ok\":true}");
             } else {
@@ -134,6 +148,19 @@ class HttpKvTransportTest {
         assertEquals(HttpOutcome.Failure.TIMEOUT, outcome.failure(), () -> "got " + outcome);
         assertEquals(0, outcome.status());
         assertTrue(elapsedMs < 2_000, "returned after " + elapsedMs + " ms; the body stalls for 3000 ms");
+    }
+
+    /**
+     * Returning TIMEOUT is not enough: the HTTP exchange itself must be aborted, or every timed-out
+     * request leaves a connection open and keeps the server working on a request the client gave up.
+     * The server sees the abort as a failed write well before its 3 s body would have finished.
+     */
+    @Test
+    void timedOutRequestIsAbortedNotLeftOpen() throws InterruptedException {
+        HttpOutcome outcome = new HttpKvTransport(Duration.ofMillis(300)).get(origin, "slow-body");
+        assertEquals(HttpOutcome.Failure.TIMEOUT, outcome.failure(), () -> "got " + outcome);
+        assertTrue(connectionAborted.await(1_500, TimeUnit.MILLISECONDS),
+                "the server kept writing to an open connection after the client timed out");
     }
 
     @Test

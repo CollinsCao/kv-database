@@ -22,8 +22,9 @@ import java.util.concurrent.TimeoutException;
  * KvTransport over JDK java.net.http, one shared HttpClient so connections are kept alive and reused.
  *
  * Timeout trap: HttpRequest.timeout only bounds the wait for the response headers; a server that
- * sends headers and then stalls the body would hang the worker. Each request therefore also runs
- * through sendAsync(...).orTimeout(...), which bounds the complete response, body included.
+ * sends headers and then stalls the body would hang the worker. Each request therefore also waits
+ * on a copy of its future with orTimeout, which bounds the complete response, body included, and
+ * on timeout the original future is cancelled, which aborts the exchange and closes the connection.
  */
 public final class HttpKvTransport implements KvTransport {
 
@@ -66,13 +67,16 @@ public final class HttpKvTransport implements KvTransport {
     }
 
     private HttpOutcome send(HttpRequest request) {
-        CompletableFuture<HttpResponse<String>> future =
+        CompletableFuture<HttpResponse<String>> pending =
                 client.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         try {
-            HttpResponse<String> response = future.orTimeout(timeout.toMillis(), TimeUnit.MILLISECONDS).join();
+            // The timeout goes on a copy. orTimeout completes the future it is called on, so applied to
+            // `pending` it would mark the exchange done without aborting it, and cancel would then be a no-op.
+            HttpResponse<String> response = pending.copy().orTimeout(timeout.toMillis(), TimeUnit.MILLISECONDS).join();
             return HttpOutcome.response(response.statusCode(), response.body());
         } catch (CompletionException e) {
-            future.cancel(true); // stop the exchange so a stalled body does not hold the connection
+            // Still pending after a timeout, so this aborts the exchange and closes its connection
+            pending.cancel(true);
             return classify(e.getCause() == null ? e : e.getCause());
         }
     }
