@@ -8,8 +8,8 @@ All detailed instructions live in `docs/`.
 
 The common KV core, Leader–Follower database, Leaderless database and Java load client are implemented and merged.
 
-The local Java checks pass. Whole-system consistency tests, AWS deployment, the 16 experiment runs, graphs and final report remain pending. 
-The AWS setup andexecution handoff are documented in [deployment](docs/deployment.md). 
+The local Java checks pass. Whole-system consistency tests, AWS deployment, the 16 experiment runs, graphs and final report remain pending.
+The AWS setup and execution handoff are documented in [deployment](docs/deployment.md).
 Passing unit tests or health checks alone does not establish full-system correctness.
 
 ## Work split
