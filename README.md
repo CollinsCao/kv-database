@@ -5,9 +5,16 @@ part of [agreements and work plan](docs/agreements.md), and the
 [component test instructions](docs/testing.md).
 All detailed instructions live in `docs/`.
 
-This is an Assignment 4 scaffold: five-node Leader–Follower and Leaderless local
-clusters can start, but their KV routes deliberately return **501** until implemented.
-Health checks and a passing scaffold build do not establish database correctness.
+## Current status
+
+The common KV core, Leader–Follower database and Java load client are implemented
+and merged. The Leaderless implementation is awaiting merge; its current `main`
+endpoints still return **501**.
+
+The local Java checks pass. Whole-system consistency tests, AWS deployment, the
+16 experiment runs, graphs and final report remain pending. The AWS setup and
+execution handoff are documented in [deployment](docs/deployment.md). Passing
+unit tests or health checks alone does not establish full-system correctness.
 
 ## Work split
 
@@ -17,10 +24,9 @@ Health checks and a passing scaffold build do not establish database correctness
 | Common KV core and report | TBD | Shared in-memory store, protocol/validation, delay support, unit tests and final PDF assembly from supplied evidence |
 | Leader–Follower | TBD | Leader/follower coordination, three N/R/W cases, ordered replication and component unit tests |
 | Leaderless | TBD | Five coordinators, W=5/R=1 replication, conflict coordination and component unit tests |
-| Load client | TBD | Adapt Assignment 2 Java client, workload generation, raw metrics/stale-read instrumentation and component unit tests |
+| Load client | Zongyang Li | Adapt Assignment 2 Java client, workload generation, raw metrics/stale-read instrumentation and component unit tests |
 
 All five members explain their own contribution in the required walkthrough video.
-
 
 ## Project map
 
@@ -35,6 +41,7 @@ All five members explain their own contribution in the required walkthrough vide
 | `contracts/` | HTTP API, protocol examples, per-attempt CSV header |
 | `experiments/matrix.csv` | The 16 required configuration/workload combinations |
 | `infra/terraform/` | Assignment 4 AWS environment, opt-in compute |
+| `scripts/aws/` | AWS deployment, isolated run plans and raw result collection |
 | `docs/` | [Development](docs/development.md), [agreements](docs/agreements.md), [testing](docs/testing.md), [AWS](docs/deployment.md) |
 
 Local quick start is in [development](docs/development.md#local-clusters).

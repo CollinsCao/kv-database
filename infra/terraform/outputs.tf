@@ -9,3 +9,9 @@ output "load_client" {
 output "alb_url" { value = "http://${aws_lb.main.dns_name}" }
 output "repositories" { value = { for name, repo in aws_ecr_repository.application : name => repo.repository_url } }
 output "ami_id" { value = var.enable_compute ? aws_instance.database["n1"].ami : null }
+
+output "deployment" {
+  description = "Non-secret metadata for the AWS deployment handoff."
+  value       = { account_id = var.aws_account_id, region = var.aws_region, environment = var.environment }
+}
+output "target_group_arn" { value = aws_lb_target_group.database.arn }
