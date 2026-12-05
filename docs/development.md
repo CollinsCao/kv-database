@@ -45,8 +45,8 @@ is needed for the inconsistency test, not the 16-run performance matrix.
 
 ```sh
 docker compose --profile leader-follower down
-# Five equal nodes at 8091..8095. Coordination algorithm is still pending.
-docker compose --profile leaderless up --build -d
+# Five equal nodes at 8091..8095; any node coordinates writes (W=5, R=1).
+docker compose --profile leaderless up --build -d 
 curl http://localhost:8091/health
 docker compose --profile leaderless down
 ```
@@ -87,6 +87,54 @@ placeholders or replace required behaviors with returning success.
 Each fresh clone needs its own local `/tmp/` entry if private notes are added.
 Build artifacts, credentials and Terraform state use the shared `.gitignore`.
 
+## Leaderless service
+
+Code: `services/leaderless/`. Unit tests: `tests/unit/leaderless/` (43 tests, no network
+or cluster needed): `mvn -pl services/leaderless -am test`.
+
+### Message flow
+
+- **Public write `PUT /kv`** — the receiving node is the Write Coordinator:
+   1. reserve the next version for the key from its local store (atomic, no lock held afterwards);
+   2. build one tuple `(key, value, version, writer_id=own NODE_ID, operation_id=UUID)`;
+   3. send it to the four `PEER_URLS` **sequentially** via `PUT /internal/replicate`
+      (each peer sleeps 200 ms, applies, answers 204);
+   4. sleep 200 ms and apply locally — the coordinator writes itself **last**;
+   5. return 201. Uncontended W=5 latency is about 5 × 200 ms = 1 s.
+- **Public read `GET /kv`** and **`GET /local_read`** — R=1: sleep 50 ms, return this node's
+  own value, never contact peers. A read that lands on a node the write has not reached yet
+  returns the old value or 404: this is the inconsistency window.
+- **`PUT /internal/replicate`** — sleep 200 ms, `applyIfNewer`. It never assigns a version and
+  never replicates further, so there is no replication loop.
+
+### Design decisions
+
+- **Conflicts:** concurrent coordinators may reserve the same integer version. Every node keeps
+  the maximum by `VersionedValue.ORDER` = (version, writer_id, operation_id), so all nodes pick
+  the same winner regardless of arrival order. This is convergence, not linearizability.
+- **No lock across peer calls:** two coordinators replicating to each other would deadlock.
+- **Failures:** the first peer that fails or answers non-204 stops propagation; the error is
+  logged and the client gets 503 `DEPENDENCY_FAILURE`. Peers that already applied the value
+  keep it (no rollback, no retry, no hinted handoff), so a 503 means "not confirmed on all
+  five", not "written nowhere".
+
+### Configuration
+
+Uses `NODE_ID`, `PEER_URLS` (exactly four other origins, in replication order),
+`WRITE_DELAY_MS`, `READ_DELAY_MS`. `NODE_COUNT`, `WRITE_QUORUM_SIZE` and `READ_QUORUM_SIZE`
+are optional but, if set, must be 5 / 5 / 1. Invalid values stop startup.
+
+### Smoke test (after the shared `LocalStore` implementation is merged)
+
+    docker compose --profile leaderless up --build -d
+    curl -i -X PUT http://localhost:8091/kv -H 'Content-Type: application/json' \
+      -d '{"key":"hot-1","value":"v1"}'
+    curl -i 'http://localhost:8094/kv?key=hot-1'
+
+### Known limitation
+
+The app needs a `LocalStore` Spring bean from `shared/` (Common KV core). Until that is merged
+the service does not start; unit tests use an in-memory test double instead.
 ## Load client
 
 Adapted from the Assignment 2 Java client `client2` (A2 repository HEAD `df3b128`,
