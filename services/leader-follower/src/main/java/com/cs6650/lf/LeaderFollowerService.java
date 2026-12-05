@@ -5,7 +5,6 @@ import java.util.concurrent.ExecutionException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.stereotype.Service;
 
 import com.cs6650.kv.LocalStore;
@@ -14,7 +13,6 @@ import com.cs6650.kv.WriteRequest;
 
 /** LF domain orchestration: local storage, writes, reads, and ordered replication. */
 @Service
-@ConditionalOnBean(LocalStore.class)
 public class LeaderFollowerService implements LeaderFollowerServiceContract {
     private static final Logger LOG = LoggerFactory.getLogger(LeaderFollowerService.class);
 
