@@ -147,3 +147,11 @@ Store local evidence under `tmp/results/RUN_ID/`, containing raw attempts, summa
 configuration/image versions, figures, commands, test logs and interpretation.
 Share that ignored folder separately; another clone will not receive it. Keep
 credentials/state out of evidence. Record actual AWS shutdown after daily use.
+
+## AWS orchestration checks
+
+`python3 -m unittest discover -s tests/infra -v` checks the Python infrastructure
+orchestration offline. These tests are separate from Java component unit tests
+and the required distributed-database consistency cases. Run them after changing
+AWS scripts, generated node settings or the experiment matrix. They do not create
+AWS resources or prove real IAM/SSM/ECR connectivity.

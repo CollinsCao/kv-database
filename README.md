@@ -35,6 +35,7 @@ All five members explain their own contribution in the required walkthrough vide
 | `contracts/` | HTTP API, protocol examples, per-attempt CSV header |
 | `experiments/matrix.csv` | The 16 required configuration/workload combinations |
 | `infra/terraform/` | Assignment 4 AWS environment, opt-in compute |
+| `scripts/aws/` | AWS deployment, isolated run plans and raw result collection |
 | `docs/` | [Development](docs/development.md), [agreements](docs/agreements.md), [testing](docs/testing.md), [AWS](docs/deployment.md) |
 
 Local quick start is in [development](docs/development.md#local-clusters).
