@@ -117,8 +117,8 @@ nodes. Tests must separate this from other concurrent writers overwriting it.
 ## Workload and measurement agreement
 
 Adapt the Assignment 2 **Java** load client, recording its actual source/commit
-before copying code. No KV workload implementation has been copied into this
-scaffold. Use a small configurable hot-key set (suggested initial 10) and a seed.
+before copying code. The merged Java client's provenance is recorded in
+[development](development.md#load-client). Use a small configurable hot-key set (suggested initial 10) and a seed.
 Generate exact requested write/read counts, shuffle deterministically, then use a
 bounded worker pool and persistent HTTP clients. Record requested versus observed
 ratios. Make request count, threads, hot-key count and seed configurable.
@@ -185,7 +185,7 @@ graph generation or interpretation of results. Create report sources when ready.
 
 ### Leader–Follower — `services/leader-follower/`
 
-Replace the scaffold controller; use the shared LocalStore/protocol contracts and
+Maintain the implementation using the shared LocalStore/protocol contracts and
 implement config validation, ordered replication lanes, the three quorum cases,
 forwarding/local reads, leader version assignment and dependency errors. Add deterministic component unit tests
 under `tests/unit/leader-follower/`, including acknowledgement thresholds, ordered
@@ -195,7 +195,7 @@ Help debug failures reported by whole-system testing.
 
 ### Leaderless — `services/leaderless/`
 
-Replace the scaffold controller; use the shared LocalStore/protocol contracts and
+Maintain the implementation using the shared LocalStore/protocol contracts and
 implement five equivalent coordinators, W=5/R=1, peer/internal endpoint isolation,
 coordinator version reservation, conflict coordination, local reads and errors.
 Add component unit tests under `tests/unit/leaderless/` for coordination, conflict

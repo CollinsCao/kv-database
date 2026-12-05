@@ -1,5 +1,11 @@
 # Leader-Follower Implementation Progress
 
+> **Historical branch note — not current project status.** Earlier missing-store,
+> scaffold, test-count and integration-blocker statements below describe that
+> branch snapshot and may be superseded by merged changes. Current status and
+> instructions are in [README](../../README.md) and [development](../../docs/development.md).
+> Local timings are not AWS experiment evidence.
+
 - Branch: `feature/collins-leader-follower`
 - Current phase: Phase 6 comprehensive verification
 - Java verification: Microsoft OpenJDK 17.0.20.1

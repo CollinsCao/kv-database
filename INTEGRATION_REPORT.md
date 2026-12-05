@@ -1,5 +1,11 @@
 # Leader-Follower Integration Report
 
+> **Historical branch note — not current project status.** Earlier missing-store,
+> scaffold, test-count and integration-blocker statements below describe that
+> branch snapshot and may be superseded by merged changes. Current status and
+> instructions are in [README](README.md) and [development](docs/development.md).
+> Local timings are not AWS experiment evidence.
+
 Date: 2026-12-04
 Branch: `feature/collins-leader-follower`
 Verified commit: `74f682e`

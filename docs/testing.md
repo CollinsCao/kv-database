@@ -2,11 +2,14 @@
 
 ## Existing checks versus pending work
 
-`mvn verify` builds all five modules and runs shared wire-agreement tests offline.
-There are no database consistency tests or real load results yet. The node apps
-return 501 for KV operations; these explicit failures prevent interpreting scaffold
-startup as implemented behavior. The load client is implemented and runs against any
-cluster that serves the [HTTP contract](../contracts/openapi.yaml).
+`mvn verify` builds the five-module reactor and runs the shared-core, LF,
+LL and load-client unit suites. All four implementations are merged. The root
+[README](../README.md#current-status) records current execution status.
+
+The cluster-test module currently contains an address helper, not executable
+whole-cluster consistency tests. Real AWS experiments and graphs remain pending.
+Unit tests passing does not prove the four distributed consistency cases or AWS
+performance requirements have been satisfied.
 
 Component development includes unit tests in these central directories:
 
@@ -39,7 +42,7 @@ mvn verify -Pintegration
 
 Tests must start/configure their required modes or fail clearly when the supplied
 cluster has the wrong R/W. Do not silently test W=5 when the test requires W=1.
-The profile initially has no `*IT` implementations; a zero-test success is not
+The profile currently has no `*IT` implementations; a zero-test success is not
 assignment evidence. Default builds must never connect to AWS or a cluster.
 
 ## Component agent checklist
@@ -59,13 +62,15 @@ without meaningful tests of its assignment requirements.
 Name unit classes `*Test.java` or `*Tests.java`, with JUnit 5 test methods. Use the
 central `tests/unit/<component>/` source root with normal Java package directories.
 Inject mocked peer transports and clocks/barriers as needed. Unit tests must not
-require running Docker, AWS, a prestarted five-node cluster, or real network peers.
+require running Docker, AWS, a prestarted five-node cluster, or external peers.
+In-process loopback HTTP servers are permitted for transport regression tests.
 Keep runtime delays fixed at the specified defaults; test injection is not a
 license to remove the assignment's delays from deployed runs.
 
 From the repository root, run the matching fast check:
 
 ```sh
+mvn -pl shared -am test
 mvn -pl services/leader-follower -am test
 mvn -pl services/leaderless -am test
 mvn -pl clients/load-test -am test
@@ -79,8 +84,8 @@ PR. Do not disable failing tests or claim unexecuted cluster/AWS checks passed.
 
 The whole-project test campaign separately owns the four cluster consistency
 cases below, end-to-end tests, AWS matrix execution, graphs and analysis. Supply
-startup/config commands and help debug reported failures. The common KV core/report part assembles the PDF using the resulting supplied
-figures and interpretation.
+startup/config commands and help debug reported failures. The common KV core/report
+part assembles the PDF using supplied figures and interpretation.
 
 ## Required consistency tests (PDF pages 4 and 7)
 

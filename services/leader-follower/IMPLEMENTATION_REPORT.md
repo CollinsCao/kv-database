@@ -1,5 +1,11 @@
 # Leader-Follower Implementation Report
 
+> **Historical branch note — not current project status.** Earlier missing-store,
+> scaffold, test-count and integration-blocker statements below describe that
+> branch snapshot and may be superseded by merged changes. Current status and
+> instructions are in [README](../../README.md) and [development](../../docs/development.md).
+> Local timings are not AWS experiment evidence.
+
 ## 1. Executive summary
 
 The Leader-Follower implementation for HTTP, local operations, read/write orchestration, replication transport, ordered lanes, and component tests is implemented within `services/leader-follower`. Production cluster integration is blocked by the missing concrete shared `LocalStore` bean in the shared module.

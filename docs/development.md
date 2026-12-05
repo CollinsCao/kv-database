@@ -21,8 +21,9 @@ mvn verify
 
 Configure an SSH key with Khoury Git before cloning. Build all modules from the
 root reactor; shared is a normal jar and each app builds `target/app.jar`.
-After initial setup, default `verify` runs only shared protocol checks; replication
-and workload implementations remain pending. Check the actual test counts.
+Default `verify` runs the shared-core, both database and load-client unit suites.
+The current merge/execution status is in the root [README](../README.md#current-status).
+Check actual Surefire counts; an empty integration suite is not verification.
 
 ## Local clusters
 
@@ -35,9 +36,10 @@ curl -i -X PUT http://localhost:8081/kv -H 'Content-Type: application/json' \
 docker compose --profile leader-follower logs --tail=30
 ```
 
-Initially `/health` says `implementation: scaffold` and KV routes return 501.
-Implementations must replace `ScaffoldController`; do not count those responses
-as working database operations. Local memory limits are 256 MiB per node.
+Both merged database implementations expose the real KV protocol and use the
+shared in-memory store. If an older checkout/image returns 501 or reports
+`implementation: scaffold`, rebuild from the merged code. A health response alone
+does not prove cluster consistency. Local memory limits are 256 MiB per node.
 
 Use `.env` for `WRITE_QUORUM_SIZE` / `READ_QUORUM_SIZE`; recreate containers after
 changing values. Configure (W,R) as (5,1), (1,5), or (3,3). The extra (1,1) setup
@@ -46,7 +48,7 @@ is needed for the inconsistency test, not the 16-run performance matrix.
 ```sh
 docker compose --profile leader-follower down
 # Five equal nodes at 8091..8095; any node coordinates writes (W=5, R=1).
-docker compose --profile leaderless up --build -d 
+docker compose --profile leaderless up --build -d
 curl http://localhost:8091/health
 docker compose --profile leaderless down
 ```
@@ -79,7 +81,7 @@ means HTTP startup only; wait for all five nodes before cluster tests.
    Keep evidence in local `tmp/`; do not add per-service READMEs or AGENTS files.
 6. Open a PR describing behavior, validation and any assumptions left unresolved.
 
-The integration profile initially discovers zero cluster tests; it is wiring,
+The integration profile currently discovers zero cluster tests; it is wiring,
 not completed consistency evidence. Do not turn missing tests into skipped
 placeholders or replace required behaviors with returning success.
 
@@ -87,10 +89,33 @@ placeholders or replace required behaviors with returning success.
 Each fresh clone needs its own local `/tmp/` entry if private notes are added.
 Build artifacts, credentials and Terraform state use the shared `.gitignore`.
 
+## Shared core and Leader–Follower
+
+The shared module supplies `InMemoryLocalStore`, strict protocol mapping, version
+types and injectable delay support. Spring Boot auto-configuration supplies the
+store unless one is explicitly registered. Store methods use short per-key
+synchronization and never hold a lock across peer calls or simulated delays.
+Only the coordinator reserves versions; replica receipt applies supplied tuples.
+
+LF uses ordered per-key replication lanes on an executor with 8 workers and a
+64-task queue. A W=1 acknowledgment precedes the remaining propagation, but later
+writes to that same key still wait behind its ordered background work. This can
+make hot-key throughput slower than an estimate based only on the first write's
+200 ms acknowledgment. Runtime reads/writes follow the agreed delay placement.
+
+For LF R=3 the leader queries three followers; R=5 includes itself and four
+followers. R=1 is local to the addressed node. Public follower reads forward to
+the leader for R>1; follower public writes return 409. The PDF interpretations
+and full semantics remain in [agreements](agreements.md).
+
+Historical LF audit/progress notes record earlier branch states. They are not
+the authoritative current dependency or verification status; use these guides
+and the README. Component tests do not replace whole-system or AWS experiments.
+
 ## Leaderless service
 
-Code: `services/leaderless/`. Unit tests: `tests/unit/leaderless/` (43 tests, no network
-or cluster needed): `mvn -pl services/leaderless -am test`.
+Code: `services/leaderless/`. Unit tests: `tests/unit/leaderless/` (45 tests, including in-process HTTP
+transport regressions; no external cluster needed): `mvn -pl services/leaderless -am test`.
 
 ### Message flow
 
@@ -167,14 +192,16 @@ measurements; 1 if it could not complete or write its output; 2 for invalid argu
 The client builds exactly `writes` writes and `reads` reads, shuffles them with
 `java.util.Random(seed)` (its algorithm is fixed by the Java specification, so a seed
 gives the same sequence on any JVM), and assigns each a key drawn uniformly from the
-hot keys `hot-1`..`hot-K`. Workers start operations in sequence order. With K keys,
-operations on a key are on average K positions apart, so with T workers about T/K
-operations per key are in flight at once and reads and writes on a key interleave
-closely in time. `gap_ns` and `previous_op_same_key` measure how closely.
+hot keys `hot-1`..`hot-K`. The seed reproduces the operation list, not concurrent
+request start/completion order. Workers claim entries through a shared counter,
+but scheduling and server delays affect actual overlap. A small hot-key set
+promotes repeated same-key operations; use the recorded timings to establish
+how closely reads and writes really interleave. `gap_ns` and `previous_op_same_key` measure how closely.
 
 With `--warmup true` (the default) each key is written once, sequentially, before the
-timed run, so every timed read has an acknowledged reference to be judged against.
-Warmup writes are not in `attempts.csv`; `summary.json` reports their count.
+timed run. Successful warmup writes establish acknowledged references; failed
+warmup writes do not. Inspect `warmup.ok` and `warmup.failed` before interpreting
+no-reference reads. Warmup requests are excluded from the timed CSV.
 
 ### Local runs
 
@@ -194,9 +221,11 @@ java -jar clients/load-test/target/app.jar --run-id local-ll-r1-w5-w10 \
 
 Progress is printed every 10 s from the start of the timed run; the warmup before it
 takes about one write latency per hot key. The AWS commands for the 16 matrix rows
-are in [deployment](deployment.md#load-client-runs). Build and test with JDK 17, the
-client image's runtime: on JDK 17, `HttpRequest.timeout` does not bound a stalled
-response body, which `HttpKvTransportTest` checks; newer JDKs hide that difference.
+are in [deployment](deployment.md#deployment-and-experiment-handoff); the
+[manual CLI reference](deployment.md#load-client-runs) is also available. Test
+with JDK 17, the image runtime. The client times out a copy of its response future
+and cancels the original pending exchange; tests cover both bounded body waits
+and actual connection cancellation.
 
 ### Output: `attempts.csv`
 
@@ -293,8 +322,9 @@ mvn -pl clients/load-test -am test -Dtest=SyntheticFixturesTest -Dfixtures.updat
 | `WRITE_QUORUM_SIZE`, `READ_QUORUM_SIZE` | N/R/W configuration; LL fixed W=5/R=1 |
 | `WRITE_DELAY_MS`, `READ_DELAY_MS` | 200 / 50; official experiment values must not be reduced |
 
-The scaffold exposes these env values through Compose but does not yet implement
-algorithm configuration binding. Validate origins, IDs, cardinality and quorum
-values at startup when implementing each database. Bounded peer timeouts should
-exceed expected 200 ms storage waits; no automatic retries. A dependency error
-returns 503 and is logged without pretending a write succeeded.
+Compose supplies these settings; both databases validate startup configuration.
+LF requires n1 as leader and n2..n5 as followers, with one supported R/W pair.
+LL fixes N=5/W=5/R=1 and requires four distinct peer origins. Peer transports use
+five-second complete-response deadlines, including stalled bodies, and cancel the
+original exchange on timeout. No automatic retries; dependency failures are logged
+and return 503. Use the fixed 200/50 ms delays for final experiments.

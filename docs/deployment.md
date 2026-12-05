@@ -78,8 +78,8 @@ installs Docker/SSM only; Terraform does not deploy application containers.
 For LF deploy one leader plus four followers. For LL deploy five identical
 coordinator implementations, using peer URLs excluding self; send client traffic
 through ALB without stickiness. Confirm actual per-node request distribution.
-A healthy scaffold still returns 501, so also verify a KV write/read before any
-consistency or performance claim. Run all required consistency cases before the
+A health check does not prove the KV implementation is ready. Verify a real
+KV write/read before any consistency or performance claim. Run all required consistency cases before the
 16 performance experiments.
 
 The client commands are in [Load client runs](#load-client-runs); graph-generation
@@ -88,71 +88,12 @@ count, ratios, per-request raw data, delays, image digests, and configuration be
 replacing processes. Reset all five node stores between cases. Keep failure metrics
 and explain ambiguity; do not retry until the results look successful.
 
-## Load client runs
-
-Run these on the client host. Before each row, restart all five nodes with that row's
-database and `WRITE_QUORUM_SIZE`/`READ_QUORUM_SIZE`, so every run starts from empty
-stores and the `--r`/`--w` recorded in `summary.json` match the cluster. The image runs
-as uid 10001, so the host results directory must be writable by it.
-
-```sh
-CLIENT_IMAGE=YOUR_CLIENT_IMAGE:COMMIT      # pushed client image
-SERVER_COMMIT=COMMIT                       # commit the node images were built from
-SERVER_IMAGE=YOUR_NODE_IMAGE@sha256:DIGEST # node image actually running
-LF_LEADER=http://NODE1_PRIVATE_IP:8080
-LF_NODES=$LF_LEADER,http://NODE2_PRIVATE_IP:8080,http://NODE3_PRIVATE_IP:8080,http://NODE4_PRIVATE_IP:8080,http://NODE5_PRIVATE_IP:8080
-LL_ALB=http://ALB_DNS_NAME                 # from terraform output
-REQUESTS=1000 THREADS=32 TIMEOUT_MS=60000  # suggested; set the agreed values
-
-mkdir -p ~/results && sudo chown 10001:10001 ~/results
-run() { # run RUN_ID ARGS... : one matrix row
-  docker run --rm -v ~/results:/results "$CLIENT_IMAGE" --run-id "$1" --output "/results/$1" \
-    --requests "$REQUESTS" --threads "$THREADS" --timeout-ms "$TIMEOUT_MS" \
-    --commit "$SERVER_COMMIT" --image "$SERVER_IMAGE" "${@:2}"
-}
-lf() { run "$1" --database leader-follower --nodes "$LF_NODES" --leader "$LF_LEADER" "${@:2}"; }
-ll() { run "$1" --database leaderless --nodes "$LL_ALB" "${@:2}"; }
-
-# Leader-Follower W=5 R=1
-lf lf-r1-w5-w1  --r 1 --w 5 --write-percent 1
-lf lf-r1-w5-w10 --r 1 --w 5 --write-percent 10
-lf lf-r1-w5-w50 --r 1 --w 5 --write-percent 50
-lf lf-r1-w5-w90 --r 1 --w 5 --write-percent 90
-# Leader-Follower W=1 R=5
-lf lf-r5-w1-w1  --r 5 --w 1 --write-percent 1
-lf lf-r5-w1-w10 --r 5 --w 1 --write-percent 10
-lf lf-r5-w1-w50 --r 5 --w 1 --write-percent 50
-lf lf-r5-w1-w90 --r 5 --w 1 --write-percent 90
-# Leader-Follower W=3 R=3
-lf lf-r3-w3-w1  --r 3 --w 3 --write-percent 1
-lf lf-r3-w3-w10 --r 3 --w 3 --write-percent 10
-lf lf-r3-w3-w50 --r 3 --w 3 --write-percent 50
-lf lf-r3-w3-w90 --r 3 --w 3 --write-percent 90
-# Leaderless W=5 R=1, through the ALB
-ll ll-r1-w5-w1  --r 1 --w 5 --write-percent 1
-ll ll-r1-w5-w10 --r 1 --w 5 --write-percent 10
-ll ll-r1-w5-w50 --r 1 --w 5 --write-percent 50
-ll ll-r1-w5-w90 --r 1 --w 5 --write-percent 90
-```
-
-Each run writes `~/results/RUN_ID/attempts.csv` and `summary.json`, documented in
-[development](development.md#output-attemptscsv), and refuses to overwrite an existing
-run: to repeat one, move the old directory aside or use a new run ID. All other
-settings keep their defaults (10 hot keys, seed 42, warmup on, 200/50 ms delays).
-
-Suggested `TIMEOUT_MS=60000`: in a local smoke test at W=5 with 90 % writes, queued
-writes took up to about 22 s, close to the 30 s default.
-The orchestration below targets the reviewed load-client CLI; that PR and its
-cancellation fix must be merged before publishing/running. Graph generation and
-whole-system consistency test implementations are separate pending work. Preserve
-seed, hot keys, ratios, raw data, delays and image versions. Keep failures and
-explain ambiguity; do not retry until results look successful.
-
 ## Deployment and experiment handoff
 
 This section is the operator handoff. Infrastructure can be prepared before the
-service PRs finish, but publishing/deployment needs the common core, both database
-implementations and the corrected load client merged into a clean checkout.
+service PRs finish. The common core, both databases and corrected client are now
+merged. Publish from a clean committed checkout, then validate the actual cluster;
+a merged implementation is not a completed AWS experiment.
 The publish command rejects known scaffold markers; its check is not a substitute
 for reviewing the implementations and actual test results. No services or AWS
 experiments have been validated live by this tooling setup.
@@ -222,8 +163,8 @@ claim that the run has been executed.
 ```sh
 python3 scripts/aws/environment.py check --plan tmp/aws/lf-r1-w5-w10-trial1
 python3 scripts/aws/environment.py deploy --plan tmp/aws/lf-r1-w5-w10-trial1
-# Run the required consistency cases with the appropriate cluster configuration
-# once tests/consistency contains their real implementations.
+# Complete the separate consistency-test campaign once those tests are implemented.
+# The fresh deployment above must be the last reset before this performance run.
 python3 scripts/aws/environment.py run --plan tmp/aws/lf-r1-w5-w10-trial1
 python3 scripts/aws/environment.py collect --plan tmp/aws/lf-r1-w5-w10-trial1
 ```
@@ -287,6 +228,65 @@ Manager plugin is required: the script uses SSM Run Command. The browser console
 Session Manager works for interactive diagnostics. If AWS credentials expire,
 refresh them and inspect existing SSM command/container status before retrying;
 an interrupted laptop connection does not prove the remote workload stopped.
+
+## Load client runs
+
+Use the [automated handoff](#deployment-and-experiment-handoff) for normal AWS
+execution. These Bash commands are manual references, not an end-to-end matrix
+script. Do not execute the whole block against unchanged stores.
+
+Run on the client host. Before **each** row, restart all five nodes with that row's
+database and `WRITE_QUORUM_SIZE`/`READ_QUORUM_SIZE`, so every run starts from empty
+stores and the `--r`/`--w` recorded in `summary.json` match the cluster. The image runs
+as uid 10001, so the host results directory must be writable by it.
+
+```sh
+CLIENT_IMAGE=YOUR_CLIENT_IMAGE:COMMIT      # pushed client image
+SERVER_COMMIT=COMMIT                       # commit the node images were built from
+SERVER_IMAGE=YOUR_NODE_IMAGE@sha256:DIGEST # node image actually running
+LF_LEADER=http://NODE1_PRIVATE_IP:8080
+LF_NODES=$LF_LEADER,http://NODE2_PRIVATE_IP:8080,http://NODE3_PRIVATE_IP:8080,http://NODE4_PRIVATE_IP:8080,http://NODE5_PRIVATE_IP:8080
+LL_ALB=http://ALB_DNS_NAME                 # from terraform output
+REQUESTS=1000 THREADS=32 TIMEOUT_MS=60000  # suggested; set the agreed values
+
+mkdir -p ~/results && sudo chown 10001:10001 ~/results
+run() { # run RUN_ID ARGS... : one matrix row
+  docker run --rm -v ~/results:/results "$CLIENT_IMAGE" --run-id "$1" --output "/results/$1" \
+    --requests "$REQUESTS" --threads "$THREADS" --timeout-ms "$TIMEOUT_MS" \
+    --commit "$SERVER_COMMIT" --image "$SERVER_IMAGE" "${@:2}"
+}
+lf() { run "$1" --database leader-follower --nodes "$LF_NODES" --leader "$LF_LEADER" "${@:2}"; }
+ll() { run "$1" --database leaderless --nodes "$LL_ALB" "${@:2}"; }
+
+# Leader-Follower W=5 R=1
+lf lf-r1-w5-w1  --r 1 --w 5 --write-percent 1
+lf lf-r1-w5-w10 --r 1 --w 5 --write-percent 10
+lf lf-r1-w5-w50 --r 1 --w 5 --write-percent 50
+lf lf-r1-w5-w90 --r 1 --w 5 --write-percent 90
+# Leader-Follower W=1 R=5
+lf lf-r5-w1-w1  --r 5 --w 1 --write-percent 1
+lf lf-r5-w1-w10 --r 5 --w 1 --write-percent 10
+lf lf-r5-w1-w50 --r 5 --w 1 --write-percent 50
+lf lf-r5-w1-w90 --r 5 --w 1 --write-percent 90
+# Leader-Follower W=3 R=3
+lf lf-r3-w3-w1  --r 3 --w 3 --write-percent 1
+lf lf-r3-w3-w10 --r 3 --w 3 --write-percent 10
+lf lf-r3-w3-w50 --r 3 --w 3 --write-percent 50
+lf lf-r3-w3-w90 --r 3 --w 3 --write-percent 90
+# Leaderless W=5 R=1, through the ALB
+ll ll-r1-w5-w1  --r 1 --w 5 --write-percent 1
+ll ll-r1-w5-w10 --r 1 --w 5 --write-percent 10
+ll ll-r1-w5-w50 --r 1 --w 5 --write-percent 50
+ll ll-r1-w5-w90 --r 1 --w 5 --write-percent 90
+```
+
+Each run writes `~/results/RUN_ID/attempts.csv` and `summary.json`, documented in
+[development](development.md#output-attemptscsv), and refuses to overwrite an existing
+run: to repeat one, preserve the old output and choose a new trial ID. All other
+settings keep their defaults (10 hot keys, seed 42, warmup on, 200/50 ms delays).
+
+Suggested `TIMEOUT_MS=60000`: in a local smoke test at W=5 with 90 % writes, queued
+writes took up to about 22 s, close to the 30 s default.
 
 ## Stop, resume and cleanup
 

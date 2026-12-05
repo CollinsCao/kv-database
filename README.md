@@ -1,20 +1,16 @@
 # CS6650 Assignment 4 — Replicated key-value databases
 
-Before implementing, read [development](docs/development.md), then the relevant
-part of [agreements and work plan](docs/agreements.md), and the
+Before implementing, read [development](docs/development.md), then the relevant part of [agreements and work plan](docs/agreements.md), and the
 [component test instructions](docs/testing.md).
 All detailed instructions live in `docs/`.
 
 ## Current status
 
-The common KV core, Leader–Follower database and Java load client are implemented
-and merged. The Leaderless implementation is awaiting merge; its current `main`
-endpoints still return **501**.
+The common KV core, Leader–Follower database, Leaderless database and Java load client are implemented and merged.
 
-The local Java checks pass. Whole-system consistency tests, AWS deployment, the
-16 experiment runs, graphs and final report remain pending. The AWS setup and
-execution handoff are documented in [deployment](docs/deployment.md). Passing
-unit tests or health checks alone does not establish full-system correctness.
+The local Java checks pass. Whole-system consistency tests, AWS deployment, the 16 experiment runs, graphs and final report remain pending. 
+The AWS setup andexecution handoff are documented in [deployment](docs/deployment.md). 
+Passing unit tests or health checks alone does not establish full-system correctness.
 
 ## Work split
 
