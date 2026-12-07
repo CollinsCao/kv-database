@@ -2,9 +2,11 @@
 
 ## Status and required topology
 
-This repository contains Terraform and deployment/run handoff tooling. No Assignment 4 resources
-have been provisioned, bootstrapped or benchmarked by this setup. Validate locally
-before spending Learner Lab credits. Assignment 3 infrastructure/state is separate.
+The AWS environment was provisioned on December 7, 2026 in us-east-1: five database
+hosts, one load-client host, the ALB and three ECR repositories. All six hosts passed
+SSM/Docker/bootstrap checks, and a subsequent Terraform plan reported no changes.
+Assignment 3 infrastructure/state is separate. Another account still needs its own
+credentials, configuration and Terraform state.
 
 The PDF requires **five database EC2 instances**, with a distinct Java service
 container on each, **one AWS load-client EC2 instance**, and a Leaderless ALB
@@ -95,8 +97,25 @@ service PRs finish. The common core, both databases and corrected client are now
 merged. Publish from a clean committed checkout, then validate the actual cluster;
 a merged implementation is not a completed AWS experiment.
 The publish command rejects known scaffold markers; its check is not a substitute
-for reviewing the implementations and actual test results. No services or AWS
-experiments have been validated live by this tooling setup.
+for reviewing the implementations and actual test results.
+
+Both implementations were deployed and checked live on December 7, 2026 from
+source commit `daf3aea339a5509d7ec34b2be735ce8def8fc943`, using image tag
+`daf3aea-20261207-trial1`. Each passed a W=5/R=1 write followed by matching value
+and version-tuple reads on all five hosts. Separate 100-request smoke runs
+(10 writes, 90 reads, four threads, two hot keys, seed 42) each completed with
+100 successful requests and zero failures. LF reads reached all five private
+origins; LL load-client traffic used the ALB.
+
+Local smoke evidence is under `tmp/aws/lf-r1-w5-w10-smoke-20261207/` and
+`tmp/aws/ll-r1-w5-w10-smoke-20261207/`, including raw CSV, summary, configuration,
+node logs and image digests. The replication checks are saved separately as
+`tmp/aws/smoke-lf-replication.json` and `tmp/aws/smoke-ll-replication.json`.
+These are deployment checks. The four required consistency cases subsequently
+passed on AWS, followed by all 16 formal experiments (32,000 successful requests,
+zero failures). The final tested case was Leaderless W=5/R=1. All six EC2 hosts
+are now stopped; the ALB, EBS disks and ECR images remain. Start the hosts and
+redeploy a fresh plan before another experiment.
 
 Use your own AWS profile/account and a separate Terraform state file in another
 Learner Lab account. To operate an existing shared account, use its authorized
@@ -163,7 +182,7 @@ claim that the run has been executed.
 ```sh
 python3 scripts/aws/environment.py check --plan tmp/aws/lf-r1-w5-w10-trial1
 python3 scripts/aws/environment.py deploy --plan tmp/aws/lf-r1-w5-w10-trial1
-# Complete the separate consistency-test campaign once those tests are implemented.
+# Complete the separate consistency campaign before formal performance runs.
 # The fresh deployment above must be the last reset before this performance run.
 python3 scripts/aws/environment.py run --plan tmp/aws/lf-r1-w5-w10-trial1
 python3 scripts/aws/environment.py collect --plan tmp/aws/lf-r1-w5-w10-trial1
@@ -190,7 +209,13 @@ fresh deployment. A client exit code 0 means the run finished, not that every
 request succeeded; inspect counts/statuses in the summary. Neither failures nor
 warmup requests may be silently removed from the interpretation.
 
-SSM output appears at completion. For progress use AWS Systems Manager Run Command
+SSM run output appears at completion. For live client progress from this laptop:
+
+```sh
+python3 scripts/aws/environment.py status --profile YOUR_PROFILE --plan tmp/aws/YOUR_PLAN
+```
+
+Alternatively use AWS Systems Manager Run Command
 or the load host's browser Session Manager terminal:
 
 ```sh
@@ -318,3 +343,73 @@ AWS provisioning, instance bootstrap, ECR publication, SSM execution, merged-ser
 startup, artifact transfer and performance results still require a live run by the
 person receiving this handoff. The existing component review results do not make
 those live infrastructure operations verified.
+
+## Automated consistency and experiment campaign
+
+The campaign runner uses the application images already published from the
+recorded source commit. Its test image contains `ConsistencyProbe`, with the
+same four assertions used by the JUnit integration classes. Publish this image
+under a separate immutable tag in the load-test repository:
+
+```sh
+docker build --platform linux/amd64 -f tests/consistency/Dockerfile -t YOUR_LOAD_REPOSITORY:CONSISTENCY_TAG .
+# Authenticate to ECR as above, then:
+docker push YOUR_LOAD_REPOSITORY:CONSISTENCY_TAG
+python3 scripts/aws/campaign.py consistency \
+  --outputs tmp/aws/outputs.json --dest tmp/results/YOUR_CAMPAIGN \
+  --profile YOUR_PROFILE --app-tag APP_TAG --app-commit FULL_COMMIT \
+  --test-tag CONSISTENCY_TAG
+```
+
+This resets/deploys LF W=5/R=1, LF W=1/R=1 and LL W=5/R=1 in turn, running all
+four cases from the AWS load host. `consistency.json` records the observations,
+test source hash and test image metadata. It must pass for the same application
+commit/tag before the matrix is permitted:
+
+```sh
+python3 scripts/aws/campaign.py matrix \
+  --outputs tmp/aws/outputs.json --dest tmp/results/YOUR_CAMPAIGN \
+  --profile YOUR_PROFILE --app-tag APP_TAG --app-commit FULL_COMMIT \
+  --requests 2000 --threads 32 --hot-keys 10 --seed 42
+```
+
+All 16 runs are sequential, with fresh stores, the specified 200/50 ms delays,
+one warmup write per hot key, and no client retries. Settings are locked within
+the campaign directory. `progress.json` records only fully collected cases;
+`matrix-complete.json` appears only after all 16 are collected. Failed requests
+stay in CSVs and summaries. An orchestration failure stops the campaign.
+`--resume` skips collected cases with the same settings; it refuses to overwrite
+an incomplete existing plan. Inspect partial runs before choosing a new campaign
+or deliberately preserving/renaming an incomplete local plan and remote output.
+
+On December 7, 2026, `tmp/results/campaign-20261207/` passed all four consistency
+cases: LF W=1 early follower reads all returned 404 within about 107 ms of the
+leader acknowledgement, then converged; LL exposed old values during a pending
+write and matched on all five nodes after acknowledgement. The formal campaign
+uses 2,000 requests, 32 threads, 10 hot keys and seed 42 per case. Its immutable
+application images are still the recorded `daf3aea` application source; the
+separate test image is tagged `consistency-20261207-v1`.
+
+After all cases are collected, generate the report handoff:
+
+```sh
+python3 -m venv tmp/analysis-venv
+tmp/analysis-venv/bin/python -m pip install -r scripts/requirements-analysis.txt
+tmp/analysis-venv/bin/python scripts/analyze_results.py \
+  --campaign tmp/results/YOUR_CAMPAIGN --output tmp/results/YOUR_REPORT_HANDOFF
+```
+
+The output contains raw data/configuration/digests, CSV tables, PNG/PDF figures,
+consistency evidence and `HANDOFF.md`. Latency plots include every attempt and
+show empirical cumulative distributions plus logarithmic survival tails. The
+same-key interval figures distinguish nearest preceding opposite-operation
+starts from all adjacent starts. Read each figure's population definition before
+writing the analysis. One trial and small write populations at 1% limit strong
+statistical claims; the raw data and counts remain available.
+
+The completed campaign and report bundle remain local under `tmp/results/` and
+are not uploaded by a Git push. Share `assignment4-report-handoff-20261207.zip`
+with the report writer. It includes all raw data, a relative-path manifest and
+the plotting tool/dependencies, so graph reproduction needs no AWS account.
+The final bundle records the successful six-host shutdown under
+`validation/aws-shutdown.json`.

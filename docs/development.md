@@ -74,16 +74,17 @@ means HTTP startup only; wait for all five nodes before cluster tests.
    Shared protocol checks use `tests/unit/shared/`.
 4. Run `mvn verify` from the root; unit checks must require no cluster/cloud.
    Whole-system consistency/integration tests use `*IT.java` under
-   `tests/consistency/` and run with `mvn verify -Pintegration` after cluster setup.
+   `tests/consistency/` and run with the integration profile and matching test class after cluster setup
+   (see [testing](testing.md)).
    Full-system tests, AWS runs, graph generation and analysis are coordinated
    separately from component development.
 5. Update the relevant existing guide with actual commands and limitations.
    Keep evidence in local `tmp/`; do not add per-service READMEs or AGENTS files.
 6. Open a PR describing behavior, validation and any assumptions left unresolved.
 
-The integration profile currently discovers zero cluster tests; it is wiring,
-not completed consistency evidence. Do not turn missing tests into skipped
-placeholders or replace required behaviors with returning success.
+The integration classes run against an explicitly configured cluster; select the
+class matching its mode and W/R as shown in [testing](testing.md). Missing
+configuration or missing consistency observations fail rather than being skipped.
 
 `tmp/` is excluded locally using `.git/info/exclude`, not the shared `.gitignore`.
 Each fresh clone needs its own local `/tmp/` entry if private notes are added.

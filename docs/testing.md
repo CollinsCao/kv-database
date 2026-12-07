@@ -6,10 +6,11 @@
 LL and load-client unit suites. All four implementations are merged. The root
 [README](../README.md#current-status) records current execution status.
 
-The cluster-test module currently contains an address helper, not executable
-whole-cluster consistency tests. Real AWS experiments and graphs remain pending.
-Unit tests passing does not prove the four distributed consistency cases or AWS
-performance requirements have been satisfied.
+The cluster-test module contains four executable Java consistency cases, shared
+between JUnit integration tests and a runnable test container. All four passed
+against the five-host AWS cluster on December 7, 2026. All 16 formal experiments
+also completed: 32,000 successful requests, zero failed requests and zero stale-after-ack
+reads out of 19,920 judged reads. Deployment smoke runs are separate evidence.
 
 Component development includes unit tests in these central directories:
 
@@ -30,20 +31,36 @@ Cluster-dependent Java `*IT.java` tests go under
 `tests/consistency/src/test/java/com/cs6650/consistency` and use the integration
 profile. Component development supplies deterministic unit coverage and helps
 reproduce/debug failures; it does not own executing the full experiment matrix.
-The `ClusterEndpoints` address helper is available; no tests are falsely skipped.
+Run only the integration class matching the current cluster configuration.
+`TEST_NODE_URLS` lists five reachable origins in node order; the first is the LF
+leader. Use the actual 200/50 ms delays. Set/recreate all five containers before
+changing W/R; the testing code does not silently reconfigure a supplied cluster.
 
-After implementations and cluster tests exist, start the appropriate profile and:
+| Cluster configuration | JUnit class | Runnable probe argument |
+| --- | --- | --- |
+| LF W=5/R=1 | `LeaderFollowerStrongIT` (two tests) | `lf-w5` |
+| LF W=1/R=1 | `LeaderFollowerWeakIT` | `lf-w1` |
+| LL W=5/R=1 | `LeaderlessIT` | `ll-w5` |
+
+For example, with the LF W=5/R=1 local profile running:
 
 ```sh
-LF_NODE_URLS=http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:8084,http://localhost:8085 \
-LL_NODE_URLS=http://localhost:8091,http://localhost:8092,http://localhost:8093,http://localhost:8094,http://localhost:8095 \
-mvn verify -Pintegration
+TEST_NODE_URLS=http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:8084,http://localhost:8085 \
+mvn -pl tests/consistency -am verify -Pintegration -Dit.test=LeaderFollowerStrongIT
 ```
 
-Tests must start/configure their required modes or fail clearly when the supplied
-cluster has the wrong R/W. Do not silently test W=5 when the test requires W=1.
-The profile currently has no `*IT` implementations; a zero-test success is not
-assignment evidence. Default builds must never connect to AWS or a cluster.
+For the LF weak case, recreate the LF profile with W=1/R=1 and select
+`LeaderFollowerWeakIT`. For LL, start its profile, use ports 8091–8095 and select
+`LeaderlessIT`. Missing node settings, failed dependencies, missing observations
+and wrong behaviors fail the tests. Default `mvn verify` compiles these tests
+without connecting to a cluster.
+
+`ConsistencyProbe` implements the same assertions for the AWS container runner.
+Its JSON lines record the acknowledged tuples, early stale reads, timing and
+post-acknowledgement checks. HTTP exchanges and convergence waits are bounded.
+The AWS campaign deploys each required configuration on all five hosts before
+running the probe on the load host; its dedicated W=1/R=1 fixture is separate
+from the 16-row performance matrix. See [AWS campaign](deployment.md#automated-consistency-and-experiment-campaign).
 
 ## Component agent checklist
 
@@ -160,3 +177,10 @@ orchestration offline. These tests are separate from Java component unit tests
 and the required distributed-database consistency cases. Run them after changing
 AWS scripts, generated node settings or the experiment matrix. They do not create
 AWS resources or prove real IAM/SSM/ECR connectivity.
+
+The December 7 report handoff is `tmp/results/report-handoff-20261207/HANDOFF.md`,
+with a portable ZIP at `tmp/results/assignment4-report-handoff-20261207.zip`. It
+contains the raw data, 17 figures in PNG/PDF, configuration/digests, actual-result
+analysis and validation evidence. Offline regeneration reproduced every PNG and
+table byte-for-byte. The PDF and walkthrough videos remain submission work.
+The assignment PDF does not explicitly require console screenshots.

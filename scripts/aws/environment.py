@@ -189,23 +189,28 @@ tar -czf {run}.tar.gz {run}
 python3 -c 'import hashlib,json,pathlib; p=pathlib.Path("{run}.tar.gz"); print(json.dumps({{"size":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()}}))'
 '''))
     archive=dest/'aws-results.tar.gz'; chunk=12000
-    with archive.open('wb') as f:
-        for offset in range(0,meta['size'],chunk):
-            data=aws.remote(host,f"python3 -c 'import base64; f=open(\"/opt/assignment4/results/{run}.tar.gz\",\"rb\"); f.seek({offset}); print(base64.b64encode(f.read({chunk})).decode())'")
-            f.write(base64.b64decode(data.strip(),validate=True))
+    def read_chunk(offset):
+        data=aws.remote(host,f"python3 -c 'import base64; f=open(\"/opt/assignment4/results/{run}.tar.gz\",\"rb\"); f.seek({offset}); print(base64.b64encode(f.read({chunk})).decode())'")
+        return base64.b64decode(data.strip(),validate=True)
+    with archive.open('wb') as f, concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        for data in pool.map(read_chunk,range(0,meta['size'],chunk)):
+            f.write(data)
     if hashlib.sha256(archive.read_bytes()).hexdigest()!=meta['sha256']: raise ValueError('Archive checksum mismatch')
     with tarfile.open(archive) as t:
         for m in t.getmembers():
             if m.name.startswith('/') or '..' in Path(m.name).parts or not (m.isfile() or m.isdir()):
                 raise ValueError('Unexpected archive member')
         t.extractall(dest/'downloaded',filter='data')
-    for node,details in out['database_nodes'].items():
-        (dest/f'{node}-logs.txt').write_text(aws.remote(details['instance_id'],'docker logs --tail=200 a4-kv 2>&1'))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        logs={pool.submit(aws.remote,d['instance_id'],'docker logs --tail=200 a4-kv 2>&1'):node for node,d in out['database_nodes'].items()}
+        logs[pool.submit(aws.remote,host,'docker logs --tail=200 '+shlex.quote('a4-load-'+run)+' 2>&1')]='client'
+        for future in concurrent.futures.as_completed(logs):
+            (dest/f'{logs[future]}-logs.txt').write_text(future.result())
     (dest/'image-digests.json').write_text(json.dumps({name:aws.call('ecr','describe-images','--repository-name',repo.split('/',1)[1],'--image-ids','imageTag='+c['tag']) for name,repo in out['repositories'].items()},indent=2))
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=['render','publish','check','deploy','run','collect','stop','start'])
+    p.add_argument('action',choices=['render','publish','check','deploy','run','collect','status','stop','start'])
     p.add_argument('--outputs',type=Path,help='terraform output -json file; required for render/publish')
     p.add_argument('--plan',type=Path,help='rendered directory; required for operations on a run')
     p.add_argument('--profile',help='Local AWS CLI profile; never copied to hosts')
@@ -241,6 +246,9 @@ def main():
     if not a.plan:p.error('--plan is required')
     c=json.loads((a.plan/'run.json').read_text());out=validate_outputs(c['outputs']);token(c['run_id']);token(c['tag']);aws=AWS(out,a.profile);aws.identity()
     hosts=[d['instance_id'] for d in out['database_nodes'].values()]+[out['load_client']['instance_id']]
+    if a.action=='status':
+        container=shlex.quote('a4-load-'+c['run_id'])
+        print(aws.remote(out['load_client']['instance_id'],f"if docker container inspect {container} >/dev/null 2>&1; then docker logs --tail=4 {container} 2>&1; else echo 'Load container has not started'; fi"));return
     if a.action in ('stop','start'):
         if a.action=='stop':
             active=aws.remote(out['load_client']['instance_id'],"docker ps --filter 'name=a4-load-' --format '{{.Names}}'")
@@ -267,9 +275,10 @@ def main():
     if a.action=='run':
         if not (a.plan/'deployed.json').exists():raise ValueError('Deploy this fresh plan before running it')
         expected = {'run_id':c['run_id'],'image':out['repositories'][c['database']]+':'+c['tag'],'r':c['R'],'w':c['W']}
-        for d in out['database_nodes'].values():
-            actual = json.loads(aws.remote(d['instance_id'],'cat /opt/assignment4/runtime/deployment.json'))
-            if actual != expected:raise ValueError('Node deployment changed since this plan; refusing a mismatched experiment')
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+            receipts=pool.map(lambda d: aws.remote(d['instance_id'],'cat /opt/assignment4/runtime/deployment.json'),out['database_nodes'].values())
+            for receipt in receipts:
+                if json.loads(receipt) != expected:raise ValueError('Node deployment changed since this plan; refusing a mismatched experiment')
         print(aws.remote(out['load_client']['instance_id'],run_script(c),timeout=7200));return
     if a.action=='collect':collect(aws,c,a.plan);print('Downloaded verified raw run artifacts and node log tails')
 

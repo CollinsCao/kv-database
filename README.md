@@ -8,9 +8,19 @@ All detailed instructions live in `docs/`.
 
 The common KV core, Leader–Follower database, Leaderless database and Java load client are implemented and merged.
 
-The local Java checks pass. Whole-system consistency tests, AWS deployment, the 16 experiment runs, graphs and final report remain pending.
-The AWS setup and execution handoff are documented in [deployment](docs/deployment.md).
-Passing unit tests or health checks alone does not establish full-system correctness.
+Validation on December 7, 2026 passed: 229 Java unit tests, 15 Python tooling checks,
+and all four required consistency scenarios on the five-host AWS cluster. All 16 formal
+AWS experiments completed with 32,000 successful requests, zero failures and zero
+stale-after-ack reads among 19,920 judged reads. The consistency fixtures separately
+exposed the required update windows.
+
+The local report bundle is `tmp/results/assignment4-report-handoff-20261207.zip`:
+raw data, 17 PNG/PDF figures, tables, analysis, test evidence and plotting tools.
+Offline regeneration reproduced all figures and tables identically. `tmp/` is locally
+ignored; share the ZIP separately. The final PDF and walkthrough videos remain pending.
+
+The six Assignment 4 EC2 hosts are stopped; the ALB, disks and ECR images are retained.
+See [testing](docs/testing.md) and [deployment](docs/deployment.md) for reproduction.
 
 ## Work split
 
@@ -41,4 +51,4 @@ All five members explain their own contribution in the required walkthrough vide
 | `docs/` | [Development](docs/development.md), [agreements](docs/agreements.md), [testing](docs/testing.md), [AWS](docs/deployment.md) |
 
 Local quick start is in [development](docs/development.md#local-clusters).
-No AWS resources have been created by this setup.
+The AWS environment and recorded validation are described in [deployment](docs/deployment.md).
